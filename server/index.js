@@ -766,7 +766,14 @@ app.post(
       });
     }
     const teacher = await store.findTeacherByEmail(cleanEmail);
-    if (!teacher || !verifyPassword(password, teacher.passwordHash)) {
+    if (!teacher) {
+      await recordAccountFailure(cleanEmail);
+      return res.status(404).json({
+        error: 'There is no account with this email. Please create an account first.',
+        code: 'NO_ACCOUNT',
+      });
+    }
+    if (!verifyPassword(password, teacher.passwordHash)) {
       await recordAccountFailure(cleanEmail);
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
@@ -797,6 +804,7 @@ app.get('/api/auth/google', authRateLimit, (req, res) => {
     });
   }
 
+  const intent = req.query.intent === 'login' ? 'login' : 'signup';
   const state = crypto.randomBytes(24).toString('base64url');
   const codeVerifier = crypto.randomBytes(32).toString('base64url');
   const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
@@ -806,6 +814,7 @@ app.get('/api/auth/google', authRateLimit, (req, res) => {
       state,
       codeVerifier,
       redirectUri: google.redirectUri,
+      intent,
       exp: Date.now() + 10 * 60 * 1000,
     })
   ).toString('base64url');
@@ -943,6 +952,12 @@ app.get(
     let isNewAccount = false;
     let teacher = await store.findTeacherByEmail(email);
     if (!teacher) {
+      if (stateData.intent === 'login') {
+        const msg = `There is no account with ${email}. Please create an account first.`;
+        return res.redirect(
+          `/#auth_error=${encodeURIComponent(msg)}&auth_action=signup&auth_email=${encodeURIComponent(email)}`
+        );
+      }
       isNewAccount = true;
       const displayName =
         (typeof profile?.name === 'string' && profile.name.trim()) ||

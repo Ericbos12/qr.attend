@@ -60,6 +60,10 @@ const COPY = {
     signupTitle: 'Create your account',
     signupSubtitle: 'Get started free with an instructor account on AttendQR',
     continueGoogle: 'Continue with Google',
+    signupGoogle: 'Sign up with Google',
+    noAccountCta: 'Create an account →',
+    signupFromLoginHint:
+      'No account found with that email yet. Click "Sign up with Google" below to create your account right away, or register with email.',
     orSignupEmail: 'or sign up with email',
     firstName: 'First Name',
     lastName: 'Last Name',
@@ -144,6 +148,10 @@ const COPY = {
     signupTitle: 'Créer votre compte',
     signupSubtitle: 'Commencez gratuitement avec un compte enseignant AttendQR',
     continueGoogle: 'Continuer avec Google',
+    signupGoogle: 'S’inscrire avec Google',
+    noAccountCta: 'Créer un compte →',
+    signupFromLoginHint:
+      'Aucun compte trouvé avec cet e-mail. Cliquez sur « S’inscrire avec Google » ci-dessous pour créer votre compte immédiatement, ou inscrivez-vous par e-mail.',
     orSignupEmail: 'ou s’inscrire par e-mail',
     firstName: 'Prénom',
     lastName: 'Nom',
@@ -228,6 +236,10 @@ const COPY = {
     signupTitle: 'Crea tu cuenta',
     signupSubtitle: 'Comienza gratis con una cuenta de instructor en AttendQR',
     continueGoogle: 'Continuar con Google',
+    signupGoogle: 'Registrarse con Google',
+    noAccountCta: 'Crear una cuenta →',
+    signupFromLoginHint:
+      'Aún no existe una cuenta con ese correo. Haz clic en "Registrarse con Google" abajo para crear tu cuenta de inmediato, o regístrate con correo.',
     orSignupEmail: 'o regístrate con correo',
     firstName: 'Nombre',
     lastName: 'Apellido',
@@ -452,7 +464,12 @@ function OtpPinBoxes({
   );
 }
 
-export default function LoginView({ onAuthenticated, initialError = '' }) {
+export default function LoginView({
+  onAuthenticated,
+  initialError = '',
+  initialAction = '',
+  initialEmail = '',
+}) {
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'verify-signup' | 'forgot' | 'verify-reset' | 'reset'
   const [lang, setLang] = useState(() => {
     try {
@@ -467,7 +484,7 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [signupCode, setSignupCode] = useState('');
@@ -476,6 +493,7 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
   const [pinFocusTick, setPinFocusTick] = useState(0);
   const [info, setInfo] = useState('');
   const [error, setError] = useState(initialError);
+  const [suggestSignUp, setSuggestSignUp] = useState(initialAction === 'signup');
   const [loading, setLoading] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(null);
   const [consentAccepted, setConsentAccepted] = useState(false);
@@ -523,7 +541,13 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
     if (initialError) {
       setError(initialError);
     }
-  }, [initialError]);
+    if (initialAction === 'signup') {
+      setSuggestSignUp(true);
+    }
+    if (initialEmail) {
+      setEmail(initialEmail);
+    }
+  }, [initialError, initialAction, initialEmail]);
 
   useEffect(() => {
     let active = true;
@@ -540,22 +564,29 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
     };
   }, []);
 
-  function switchMode(nextMode) {
+  function switchMode(nextMode, opts = {}) {
     setMode(nextMode);
     setError('');
-    setInfo('');
+    setSuggestSignUp(false);
+    setInfo(opts.info || '');
   }
 
-  function handleGoogleContinue() {
+  function handleMoveToSignUpFromMissingAccount() {
+    switchMode('register', { info: t.signupFromLoginHint });
+  }
+
+  function handleGoogleContinue(intent = 'login') {
     setError('');
     setInfo('');
+    setSuggestSignUp(false);
     if (googleEnabled === false) {
       setError(
         'Google Sign-In is currently unavailable. Please continue with your email and password.'
       );
       return;
     }
-    window.location.href = '/api/auth/google';
+    const safeIntent = intent === 'signup' ? 'signup' : 'login';
+    window.location.href = `/api/auth/google?intent=${safeIntent}`;
   }
 
   async function handleAuthSubmit(e) {
@@ -593,6 +624,9 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
       }
     } catch (err) {
       setError(err.message);
+      if (mode === 'login' && (err.code === 'NO_ACCOUNT' || err.status === 404)) {
+        setSuggestSignUp(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -872,7 +906,21 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
               )}
               {error && (
                 <div className="alert alert-error auth-wati-alert" role="alert">
-                  {error}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+                    <span>{error}</span>
+                    {isLogin && suggestSignUp && (
+                      <div>
+                        <button
+                          type="button"
+                          className="auth-green-link"
+                          style={{ fontWeight: 700 }}
+                          onClick={handleMoveToSignUpFromMissingAccount}
+                        >
+                          {t.noAccountCta}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -881,11 +929,11 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
                   <button
                     type="button"
                     className="auth-google-btn"
-                    onClick={handleGoogleContinue}
+                    onClick={() => handleGoogleContinue('signup')}
                     disabled={loading}
                   >
                     <GoogleIcon />
-                    <span>{t.continueGoogle}</span>
+                    <span>{t.signupGoogle}</span>
                   </button>
 
                   <div className="auth-wati-divider">
@@ -1145,7 +1193,7 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
                   <button
                     type="button"
                     className="auth-google-btn"
-                    onClick={handleGoogleContinue}
+                    onClick={() => handleGoogleContinue('login')}
                     disabled={loading}
                   >
                     <GoogleIcon />

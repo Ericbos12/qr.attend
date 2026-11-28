@@ -21,6 +21,8 @@ function AppContent() {
   const [teacher, setTeacher] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authError, setAuthError] = useState('');
+  const [authAction, setAuthAction] = useState('');
+  const [authPrefillEmail, setAuthPrefillEmail] = useState('');
   const [showWelcomeGuide, setShowWelcomeGuide] = useState(false);
 
   const [classes, setClasses] = useState([]);
@@ -55,8 +57,10 @@ function AppContent() {
       const hashParams = new URLSearchParams(window.location.hash.slice(1));
       const googleToken = hashParams.get('google_auth');
       const googleErr = hashParams.get('auth_error');
+      const googleAction = hashParams.get('auth_action') || '';
+      const googleEmail = hashParams.get('auth_email') || '';
       isNewGoogleUser = hashParams.get('is_new') === '1';
-      if (googleToken || googleErr) {
+      if (googleToken || googleErr || googleAction) {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
       }
       if (googleToken) {
@@ -64,6 +68,12 @@ function AppContent() {
       }
       if (googleErr) {
         setAuthError(googleErr);
+      }
+      if (googleAction) {
+        setAuthAction(googleAction);
+      }
+      if (googleEmail) {
+        setAuthPrefillEmail(googleEmail);
       }
     }
 
@@ -162,8 +172,12 @@ function AppContent() {
     return (
       <LoginView
         initialError={authError}
+        initialAction={authAction}
+        initialEmail={authPrefillEmail}
         onAuthenticated={(t, opts = {}) => {
           setAuthError('');
+          setAuthAction('');
+          setAuthPrefillEmail('');
           setTeacher(t);
           if (opts.isNewAccount) {
             setShowWelcomeGuide(true);
