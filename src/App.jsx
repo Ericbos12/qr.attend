@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { api, getAuthToken, setAuthToken } from './api';
 import { FeedbackProvider } from './components/UiFeedback';
 import AppShell from './components/AppShell';
@@ -280,6 +281,18 @@ export default function App() {
   return (
     <FeedbackProvider>
       <AppContent />
+      <Analytics
+        beforeSend={(event) => {
+          try {
+            const u = new URL(event.url);
+            u.search = '';
+            u.hash = '';
+            return { ...event, url: u.toString() };
+          } catch {
+            return event;
+          }
+        }}
+      />
     </FeedbackProvider>
   );
 }

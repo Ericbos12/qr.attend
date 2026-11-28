@@ -57,9 +57,11 @@ function PrivacyPolicyBody() {
 
       <h3>3. Third-Party Services</h3>
       <p>
-        AttendQR contains <strong>no advertising trackers, analytics pixels, or third-party social embeds</strong>.
+        AttendQR contains <strong>no advertising trackers or third-party social embeds</strong>.
         External services are limited strictly to Google Sign-In (only when you click Continue with Google),
-        Google Fonts, and transactional email delivery for verification/reset codes and support reports.
+        Google Fonts, cookieless privacy-friendly page-view counts (Vercel Web Analytics, with query tokens
+        stripped and no cookies stored), and transactional email delivery for verification/reset codes and
+        support reports.
       </p>
 
       <h3>4. Your Rights &amp; Data Control</h3>
