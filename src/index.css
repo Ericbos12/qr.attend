@@ -3294,6 +3294,7 @@ tbody tr:hover td {
   font-family: inherit;
   font-size: 0.83rem;
   font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
 }
 

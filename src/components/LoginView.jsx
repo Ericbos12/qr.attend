@@ -719,6 +719,7 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
 
   const isRegister = mode === 'register';
   const isLogin = mode === 'login';
+  const showSplitLanding = isLogin || isRegister;
   const isVerifySignup = mode === 'verify-signup';
   const isVerifyReset = mode === 'verify-reset';
 
@@ -734,7 +735,7 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
   const badgeIcons = [QrCode, ShieldCheck, MapPin, Download];
 
   return (
-    <div className={`auth-wati-page ${isRegister ? 'is-signup' : 'is-centered'}`}>
+    <div className={`auth-wati-page ${showSplitLanding ? 'is-signup' : 'is-centered'}`}>
       {/* Clean top bar with AttendQR logo & Language selector pill */}
       <header className="auth-wati-topbar">
         <a
@@ -791,11 +792,12 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
         </div>
       </header>
 
-      <main className={`auth-wati-main ${isRegister ? 'is-split' : 'is-single'}`}>
-        {/* SIGN UP VIEW — Wati-inspired 2-column split with clear AttendQR explanation */}
-        {isRegister ? (
+      <main className={`auth-wati-main ${showSplitLanding ? 'is-split' : 'is-single'}`}>
+        {/* PUBLIC HOME (LOGIN & SIGN UP) — 2-column split so visitors & reviewers clearly see what AttendQR does without logging in */}
+        {showSplitLanding ? (
+          <div style={{ width: '100%' }}>
           <div className="auth-split-grid">
-            {/* Compact mobile intro so first-time mobile sign-ups immediately know what AttendQR is */}
+            {/* Compact mobile intro so first-time mobile visitors immediately know what AttendQR is */}
             <div className="auth-mobile-about">
               <span className="auth-about-eyebrow">{t.mobileAboutEyebrow}</span>
               <h1 className="auth-mobile-about-title">
@@ -851,233 +853,15 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
               </div>
             </section>
 
-            {/* Right column: Clean White Sign-Up Card */}
-            <section className="auth-wati-card auth-signup-card" aria-label={t.signupTitle}>
+            {/* Right column: Clean White Login or Sign-Up Card */}
+            <section
+              className="auth-wati-card auth-signup-card"
+              aria-label={isRegister ? t.signupTitle : t.loginTitle}
+            >
               <div className="auth-card-head">
-                <h2 className="auth-card-title">{t.signupTitle}</h2>
-                <p className="auth-card-subtitle">{t.signupSubtitle}</p>
-              </div>
-
-              {info && (
-                <div className="alert alert-info auth-wati-alert" role="status" aria-live="polite">
-                  {info}
-                </div>
-              )}
-              {error && (
-                <div className="alert alert-error auth-wati-alert" role="alert">
-                  {error}
-                </div>
-              )}
-
-              <button
-                type="button"
-                className="auth-google-btn"
-                onClick={handleGoogleContinue}
-                disabled={loading}
-              >
-                <GoogleIcon />
-                <span>{t.continueGoogle}</span>
-              </button>
-
-              <div className="auth-wati-divider">
-                <span>{t.orSignupEmail}</span>
-              </div>
-
-              <form onSubmit={handleAuthSubmit} className="auth-wati-form" autoComplete="on">
-                <div className="auth-name-row">
-                  <div className="auth-field">
-                    <label htmlFor="auth-first-name" className="auth-field-label">
-                      <span className="auth-req" aria-hidden="true">*</span> {t.firstName}
-                    </label>
-                    <input
-                      id="auth-first-name"
-                      name="given-name"
-                      className="auth-wati-input"
-                      type="text"
-                      autoComplete="given-name"
-                      autoCapitalize="words"
-                      enterKeyHint="next"
-                      placeholder="Sarah"
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="auth-field">
-                    <label htmlFor="auth-last-name" className="auth-field-label">
-                      <span className="auth-req" aria-hidden="true">*</span> {t.lastName}
-                    </label>
-                    <input
-                      id="auth-last-name"
-                      name="family-name"
-                      className="auth-wati-input"
-                      type="text"
-                      autoComplete="family-name"
-                      autoCapitalize="words"
-                      enterKeyHint="next"
-                      placeholder="Mensah"
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="auth-field">
-                  <label htmlFor="auth-email" className="auth-field-label">
-                    <span className="auth-req" aria-hidden="true">*</span> {t.emailAddress}
-                  </label>
-                  <input
-                    id="auth-email"
-                    name="email"
-                    className="auth-wati-input"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    enterKeyHint="next"
-                    placeholder="you@university.edu"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="auth-field">
-                  <label htmlFor="auth-password" className="auth-field-label">
-                    <span className="auth-req" aria-hidden="true">*</span> {t.password}
-                  </label>
-                  <div className="auth-password-wrap">
-                    <input
-                      id="auth-password"
-                      name="new-password"
-                      className="auth-wati-input has-icon-right"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      enterKeyHint="done"
-                      placeholder={t.passwordPlaceholderSignup}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      minLength={10}
-                      required
-                    />
-                    <button
-                      type="button"
-                      className="auth-eye-btn"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showPassword ? (
-                        <EyeOff size={18} strokeWidth={1.8} />
-                      ) : (
-                        <Eye size={18} strokeWidth={1.8} />
-                      )}
-                    </button>
-                  </div>
-
-                  {password.length > 0 && (
-                    <div className="auth-pw-feedback">
-                      <div className="auth-pw-bar-track" aria-hidden="true">
-                        <div
-                          className="auth-pw-bar-fill"
-                          style={{
-                            width: `${strength.percent}%`,
-                            backgroundColor: strengthBarColor,
-                          }}
-                        />
-                      </div>
-                      {strength.hint && (
-                        <div
-                          className={`pw-meter-caption tone-${strength.tone}`}
-                          role="status"
-                          aria-live="polite"
-                        >
-                          <span>{strength.hint}</span>
-                          <span className="tnum">{strength.percent}%</span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <label htmlFor="auth-consent" className="auth-legal-box">
-                  <input
-                    id="auth-consent"
-                    type="checkbox"
-                    checked={consentAccepted}
-                    onChange={(e) => setConsentAccepted(e.target.checked)}
-                    required
-                  />
-                  <span>
-                    {t.consentPrefix}
-                    <button
-                      type="button"
-                      className="auth-inline-policy-link"
-                      onClick={() => setShowPrivacy(true)}
-                    >
-                      {t.privacyPolicy}
-                    </button>
-                    {t.consentSuffix}
-                  </span>
-                </label>
-
-                <button
-                  className="auth-wati-primary-btn"
-                  type="submit"
-                  disabled={
-                    loading ||
-                    (password.length > 0 && !strength.valid) ||
-                    !consentAccepted
-                  }
-                >
-                  {loading ? t.sendingVerification : t.createAccount}
-                </button>
-              </form>
-
-              <p className="auth-switch-prompt">
-                {t.alreadyHaveAccount}{' '}
-                <button
-                  type="button"
-                  className="auth-green-link"
-                  onClick={() => switchMode('login')}
-                >
-                  {t.loginLink}
-                </button>
-              </p>
-            </section>
-          </div>
-        ) : (
-          /* LOGIN, VERIFY EMAIL, FORGOT PASSWORD & RESET VIEWS — Clean centered Wati card */
-          <div className="auth-single-wrap">
-            <section className="auth-wati-card auth-login-card">
-              <div className="auth-card-head">
-                <h1 className="auth-card-title">
-                  {isLogin
-                    ? t.loginTitle
-                    : isVerifySignup
-                    ? t.verifyEmailTitle
-                    : mode === 'forgot'
-                    ? t.forgotTitle
-                    : isVerifyReset
-                    ? t.verifyResetTitle
-                    : t.resetTitle}
-                </h1>
+                <h2 className="auth-card-title">{isRegister ? t.signupTitle : t.loginTitle}</h2>
                 <p className="auth-card-subtitle">
-                  {isLogin
-                    ? t.loginSubtitle
-                    : isVerifySignup
-                    ? t.verifyEmailSubtitle(email)
-                    : mode === 'forgot'
-                    ? t.forgotSubtitle
-                    : isVerifyReset
-                    ? t.verifyResetSubtitle
-                    : t.resetSubtitle}
+                  {isRegister ? t.signupSubtitle : t.loginSubtitle}
                 </p>
               </div>
 
@@ -1092,7 +876,191 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
                 </div>
               )}
 
-              {isLogin ? (
+              {isRegister ? (
+                <>
+                  <button
+                    type="button"
+                    className="auth-google-btn"
+                    onClick={handleGoogleContinue}
+                    disabled={loading}
+                  >
+                    <GoogleIcon />
+                    <span>{t.continueGoogle}</span>
+                  </button>
+
+                  <div className="auth-wati-divider">
+                    <span>{t.orSignupEmail}</span>
+                  </div>
+
+                  <form onSubmit={handleAuthSubmit} className="auth-wati-form" autoComplete="on">
+                    <div className="auth-name-row">
+                      <div className="auth-field">
+                        <label htmlFor="auth-first-name" className="auth-field-label">
+                          <span className="auth-req" aria-hidden="true">*</span> {t.firstName}
+                        </label>
+                        <input
+                          id="auth-first-name"
+                          name="given-name"
+                          className="auth-wati-input"
+                          type="text"
+                          autoComplete="given-name"
+                          autoCapitalize="words"
+                          enterKeyHint="next"
+                          placeholder="Sarah"
+                          value={firstName}
+                          onChange={(e) => setFirstName(e.target.value)}
+                          required
+                        />
+                      </div>
+
+                      <div className="auth-field">
+                        <label htmlFor="auth-last-name" className="auth-field-label">
+                          <span className="auth-req" aria-hidden="true">*</span> {t.lastName}
+                        </label>
+                        <input
+                          id="auth-last-name"
+                          name="family-name"
+                          className="auth-wati-input"
+                          type="text"
+                          autoComplete="family-name"
+                          autoCapitalize="words"
+                          enterKeyHint="next"
+                          placeholder="Mensah"
+                          value={lastName}
+                          onChange={(e) => setLastName(e.target.value)}
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div className="auth-field">
+                      <label htmlFor="auth-email" className="auth-field-label">
+                        <span className="auth-req" aria-hidden="true">*</span> {t.emailAddress}
+                      </label>
+                      <input
+                        id="auth-email"
+                        name="email"
+                        className="auth-wati-input"
+                        type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        enterKeyHint="next"
+                        placeholder="you@university.edu"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="auth-field">
+                      <label htmlFor="auth-password" className="auth-field-label">
+                        <span className="auth-req" aria-hidden="true">*</span> {t.password}
+                      </label>
+                      <div className="auth-password-wrap">
+                        <input
+                          id="auth-password"
+                          name="new-password"
+                          className="auth-wati-input has-icon-right"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          enterKeyHint="done"
+                          placeholder={t.passwordPlaceholderSignup}
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          minLength={10}
+                          required
+                        />
+                        <button
+                          type="button"
+                          className="auth-eye-btn"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showPassword ? (
+                            <EyeOff size={18} strokeWidth={1.8} />
+                          ) : (
+                            <Eye size={18} strokeWidth={1.8} />
+                          )}
+                        </button>
+                      </div>
+
+                      {password.length > 0 && (
+                        <div className="auth-pw-feedback">
+                          <div className="auth-pw-bar-track" aria-hidden="true">
+                            <div
+                              className="auth-pw-bar-fill"
+                              style={{
+                                width: `${strength.percent}%`,
+                                backgroundColor: strengthBarColor,
+                              }}
+                            />
+                          </div>
+                          {strength.hint && (
+                            <div
+                              className={`pw-meter-caption tone-${strength.tone}`}
+                              role="status"
+                              aria-live="polite"
+                            >
+                              <span>{strength.hint}</span>
+                              <span className="tnum">{strength.percent}%</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <label htmlFor="auth-consent" className="auth-legal-box">
+                      <input
+                        id="auth-consent"
+                        type="checkbox"
+                        checked={consentAccepted}
+                        onChange={(e) => setConsentAccepted(e.target.checked)}
+                        required
+                      />
+                      <span>
+                        {t.consentPrefix}
+                        <button
+                          type="button"
+                          className="auth-inline-policy-link"
+                          onClick={() => setShowPrivacy(true)}
+                        >
+                          {t.privacyPolicy}
+                        </button>
+                        {t.consentSuffix}
+                      </span>
+                    </label>
+
+                    <button
+                      className="auth-wati-primary-btn"
+                      type="submit"
+                      disabled={
+                        loading ||
+                        (password.length > 0 && !strength.valid) ||
+                        !consentAccepted
+                      }
+                    >
+                      {loading ? t.sendingVerification : t.createAccount}
+                    </button>
+                  </form>
+
+                  <p className="auth-switch-prompt">
+                    {t.alreadyHaveAccount}{' '}
+                    <button
+                      type="button"
+                      className="auth-green-link"
+                      onClick={() => switchMode('login')}
+                    >
+                      {t.loginLink}
+                    </button>
+                  </p>
+                </>
+              ) : (
                 <>
                   <form onSubmit={handleAuthSubmit} className="auth-wati-form" autoComplete="on">
                     <div className="auth-field">
@@ -1195,7 +1163,54 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
                     </button>
                   </p>
                 </>
-              ) : isVerifySignup ? (
+              )}
+            </section>
+          </div>
+
+          <footer className="auth-wati-footer" style={{ marginTop: 28 }}>
+            <a href="/privacy" className="auth-footer-link">
+              {t.privacyPolicy}
+            </a>
+            <span className="auth-footer-copy">{t.copyright}</span>
+          </footer>
+          </div>
+        ) : (
+          /* VERIFY EMAIL, FORGOT PASSWORD & RESET VIEWS — Clean centered card */
+          <div className="auth-single-wrap">
+            <section className="auth-wati-card auth-login-card">
+              <div className="auth-card-head">
+                <h1 className="auth-card-title">
+                  {isVerifySignup
+                    ? t.verifyEmailTitle
+                    : mode === 'forgot'
+                    ? t.forgotTitle
+                    : isVerifyReset
+                    ? t.verifyResetTitle
+                    : t.resetTitle}
+                </h1>
+                <p className="auth-card-subtitle">
+                  {isVerifySignup
+                    ? t.verifyEmailSubtitle(email)
+                    : mode === 'forgot'
+                    ? t.forgotSubtitle
+                    : isVerifyReset
+                    ? t.verifyResetSubtitle
+                    : t.resetSubtitle}
+                </p>
+              </div>
+
+              {info && (
+                <div className="alert alert-info auth-wati-alert" role="status" aria-live="polite">
+                  {info}
+                </div>
+              )}
+              {error && (
+                <div className="alert alert-error auth-wati-alert" role="alert">
+                  {error}
+                </div>
+              )}
+
+              {isVerifySignup ? (
                 <div className="otp-step-wrap">
                   <div className="auth-field">
                     <label
@@ -1490,13 +1505,9 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
             </section>
 
             <footer className="auth-wati-footer">
-              <button
-                type="button"
-                className="auth-footer-link"
-                onClick={() => setShowPrivacy(true)}
-              >
+              <a href="/privacy" className="auth-footer-link">
                 {t.privacyPolicy}
-              </button>
+              </a>
               <span className="auth-footer-copy">{t.copyright}</span>
             </footer>
           </div>
