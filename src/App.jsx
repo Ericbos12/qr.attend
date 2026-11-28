@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { api, getAuthToken, setAuthToken } from './api';
 import { FeedbackProvider } from './components/UiFeedback';
 import AppShell from './components/AppShell';
@@ -258,6 +259,7 @@ export default function App() {
   return (
     <FeedbackProvider>
       <AppContent />
+      <Analytics />
     </FeedbackProvider>
   );
 }
