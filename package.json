@@ -16,6 +16,7 @@
   "dependencies": {
     "@neon/config": "^1.14.8",
     "@neon/env": "^2.1.11",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/functions": "^3.11.4",
     "express": "^4.21.2",
     "lucide-react": "^0.468.0",
