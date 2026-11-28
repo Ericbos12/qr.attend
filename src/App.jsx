@@ -10,6 +10,7 @@ import SessionDetail from './components/SessionDetail';
 import StudentCheckIn from './components/StudentCheckIn';
 import OwnerDashboard from './components/OwnerDashboard';
 import WelcomeOnboardingModal from './components/WelcomeOnboardingModal';
+import { PrivacyPolicyPage } from './components/PrivacyPolicyModal';
 
 function getCurrentPath() {
   return window.location.pathname;
@@ -138,6 +139,11 @@ function AppContent() {
       setDetailCrumb(null);
     }
   }, [path]);
+
+  // Public privacy policy page (required for Google OAuth Branding / Production)
+  if (path === '/privacy' || path === '/privacy-policy') {
+    return <PrivacyPolicyPage onGoHome={() => navigate('/')} />;
+  }
 
   // Public student QR check-in route (QR code scan required)
   if (path === '/checkin' || path === '/scan') {
