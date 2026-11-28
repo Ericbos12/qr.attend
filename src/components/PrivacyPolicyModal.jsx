@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ShieldCheck, ArrowLeft } from 'lucide-react';
 import BrandLogo from './BrandLogo';
 
@@ -150,7 +151,7 @@ export default function PrivacyPolicyModal({ open, onClose }) {
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <div
         className="modal modal-animate"
@@ -187,6 +188,7 @@ export default function PrivacyPolicyModal({ open, onClose }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

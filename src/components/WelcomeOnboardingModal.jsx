@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { QrCode, BookOpen, Download, ShieldCheck, ArrowRight, X } from 'lucide-react';
 import BrandLogo from './BrandLogo';
 
@@ -16,7 +17,7 @@ export default function WelcomeOnboardingModal({ open, teacherName, onClose }) {
 
   const firstName = String(teacherName || '').trim().split(/\s+/)[0] || 'there';
 
-  return (
+  return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <div
         className="modal modal-animate welcome-modal"
@@ -108,6 +109,7 @@ export default function WelcomeOnboardingModal({ open, teacherName, onClose }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

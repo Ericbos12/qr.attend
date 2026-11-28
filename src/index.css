@@ -800,7 +800,7 @@ i {
   right: 0;
   bottom: 0;
   left: 236px;
-  z-index: 0;
+  z-index: -1;
   overflow: hidden;
   pointer-events: none;
 }
@@ -1056,7 +1056,6 @@ i {
 
 .app-content {
   position: relative;
-  z-index: 1;
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
@@ -1787,7 +1786,7 @@ tbody tr:hover td {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   padding: 24px 16px;
-  z-index: 60;
+  z-index: 100;
 }
 
 /* Concentric modal: 24px outer - 16px pad = 8px inner inputs & buttons */
@@ -1797,7 +1796,7 @@ tbody tr:hover td {
   border-radius: var(--r-modal);
   width: 100%;
   max-width: 460px;
-  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   overflow-y: auto;
   margin: auto;
   padding: var(--pad-modal);
