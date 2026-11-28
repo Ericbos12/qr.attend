@@ -19,6 +19,7 @@ import {
   Activity,
 } from 'lucide-react';
 import { api, setAuthToken } from '../api';
+import { evaluatePassword } from '../passwordPolicy';
 import { useFeedback } from './UiFeedback';
 import BrandLogo from './BrandLogo';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
@@ -112,8 +113,12 @@ export default function AppShell({
   async function handleChangePassword(e) {
     e.preventDefault();
     setPwError('');
-    if (pwForm.newPassword.length < 6) {
-      setPwError('New password must be at least 6 characters.');
+    const pwEval = evaluatePassword(pwForm.newPassword, teacher?.email || '');
+    if (!pwEval.valid) {
+      setPwError(
+        pwEval.hint ||
+          'New password must be at least 10 characters with uppercase, lowercase, a number, and a symbol.'
+      );
       return;
     }
     if (pwForm.newPassword !== pwForm.confirmPassword) {

@@ -81,7 +81,7 @@ export function evaluatePassword(password, email = '') {
       tone: 'weak',
       valid: false,
       common: true,
-      hint: 'Too common — try a unique phrase or tap Suggest',
+      hint: 'Too common — choose a unique passphrase',
     };
   }
 

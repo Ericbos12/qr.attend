@@ -29,7 +29,9 @@ function AppContent() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = 'light';
-    localStorage.removeItem('attendqr_theme');
+    try {
+      localStorage.removeItem('attendqr_theme');
+    } catch {}
   }, []);
 
   const navigate = useCallback((nextPath) => {

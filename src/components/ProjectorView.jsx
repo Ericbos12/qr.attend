@@ -167,7 +167,7 @@ export default function ProjectorView({ sessionId, onBack, onOpenDetail }) {
       }
       const estimatedServerNow = Date.now() + serverOffsetRef.current;
       const leftMs = qrState.expiresAt - estimatedServerNow;
-      if (leftMs <= 120) {
+      if (leftMs <= 0) {
         setProgressPct(0);
         setRemainingSec(0);
         refreshQr();
@@ -206,9 +206,13 @@ export default function ProjectorView({ sessionId, onBack, onOpenDetail }) {
   async function togglePause() {
     if (!session) return;
     const nextStatus = session.status === 'active' ? 'paused' : 'active';
-    const { session: updated } = await api.updateSession(session.id, { status: nextStatus });
-    setSession(updated);
-    toast(nextStatus === 'paused' ? 'Attendance paused' : 'Attendance resumed', 'info');
+    try {
+      const { session: updated } = await api.updateSession(session.id, { status: nextStatus });
+      setSession(updated);
+      toast(nextStatus === 'paused' ? 'Attendance paused' : 'Attendance resumed', 'info');
+    } catch (err) {
+      toast(err.message || 'Could not update session status.', 'error');
+    }
   }
 
   async function endSession() {
@@ -220,10 +224,14 @@ export default function ProjectorView({ sessionId, onBack, onOpenDetail }) {
       danger: true,
     });
     if (!ok) return;
-    const { session: updated } = await api.updateSession(session.id, { status: 'ended' });
-    setSession(updated);
-    toast('Attendance session closed', 'info');
-    onOpenDetail(session.id);
+    try {
+      const { session: updated } = await api.updateSession(session.id, { status: 'ended' });
+      setSession(updated);
+      toast('Attendance session closed', 'info');
+      onOpenDetail(session.id);
+    } catch (err) {
+      toast(err.message || 'Could not close session.', 'error');
+    }
   }
 
   async function handleManualAdd(e) {

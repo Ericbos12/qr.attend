@@ -106,6 +106,13 @@ export default function Dashboard({
     let cancelled = false;
 
     if (primaryLive) {
+      if (primaryLive.status === 'paused') {
+        setStageProgressPct(0);
+        setStageRemainingSec(0);
+        return () => {
+          cancelled = true;
+        };
+      }
       let pollTimer = null;
       let tickTimer = null;
       let serverOffset = 0;
@@ -120,10 +127,9 @@ export default function Dashboard({
           if (data.qr.serverTime) {
             serverOffset = data.qr.serverTime - Date.now();
           }
-          const origin =
-            window.location.hostname === 'localhost' && data.lanOrigin
-              ? data.lanOrigin
-              : window.location.origin;
+          const isLocal =
+            window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+          const origin = isLocal && data.lanOrigin ? data.lanOrigin : window.location.origin;
           const scanUrl = `${origin}/checkin?s=${encodeURIComponent(primaryLive.id)}&t=${encodeURIComponent(data.qr.token)}`;
           const img = await QRCode.toDataURL(scanUrl, {
             width: 240,
@@ -1190,13 +1196,27 @@ export default function Dashboard({
                       <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>Classroom GPS radius</div>
                       <div className="form-hint">Require check-in within 75m of this room (HTTPS).</div>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={captureClassroomGps}
-                    >
-                      <Crosshair size={14} strokeWidth={1.75} /> {sessionConfig.geoCoords ? 'Update GPS' : 'Set location'}
-                    </button>
+                    <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={captureClassroomGps}
+                      >
+                        <Crosshair size={14} strokeWidth={1.75} /> {sessionConfig.geoCoords ? 'Update GPS' : 'Set location'}
+                      </button>
+                      {sessionConfig.geoCoords && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => {
+                            setSessionConfig((prev) => ({ ...prev, useGeoLock: false, geoCoords: null }));
+                            setGeoStatus('');
+                          }}
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {geoStatus && (
                     <div className="tnum" style={{ fontSize: '0.78rem', color: 'var(--accent)', marginTop: 6 }}>

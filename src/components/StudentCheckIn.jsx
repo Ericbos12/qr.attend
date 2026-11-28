@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, AlertCircle } from 'lucide-react';
 import {
   api,
+  clearStudentProfile,
   getOrCreateDeviceId,
   getSavedStudentProfile,
   saveStudentProfile,
@@ -28,12 +29,20 @@ export default function StudentCheckIn({ onGoHome }) {
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState(null);
 
+  // Capture initial QR parameters once so React StrictMode remounts do not lose them after URL wipe
+  const initialScanParamsRef = useRef(null);
+  if (initialScanParamsRef.current === null) {
+    const params = new URLSearchParams(window.location.search);
+    initialScanParamsRef.current = {
+      sessionId: params.get('s') || '',
+      token: params.get('t') || '',
+    };
+  }
+
   // Immediately exchange live QR token for a single-use device-bound ticket,
   // and strip query parameters from the URL bar so the link cannot be shared.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const urlSessionId = params.get('s') || '';
-    const urlToken = params.get('t') || '';
+    const { sessionId: urlSessionId, token: urlToken } = initialScanParamsRef.current;
 
     if (window.location.search) {
       window.history.replaceState({}, '', '/checkin');
@@ -54,8 +63,14 @@ export default function StudentCheckIn({ onGoHome }) {
       .claimQrScan({ sessionId: urlSessionId, token: urlToken, deviceId })
       .then((res) => {
         if (!active) return;
+        const durationMs =
+          typeof res.expiresInMs === 'number' && Number.isFinite(res.expiresInMs)
+            ? Math.max(1000, res.expiresInMs)
+            : typeof res.serverTime === 'number' && Number.isFinite(res.serverTime)
+            ? Math.max(1000, res.expiresAt - res.serverTime)
+            : Math.max(1000, res.expiresAt - Date.now());
         setTicketId(res.ticketId);
-        setTicketExpiresAt(res.expiresAt);
+        setTicketExpiresAt(Date.now() + durationMs);
         setSessionInfo(res.session);
         setClaimState('ready');
       })
@@ -343,7 +358,7 @@ export default function StudentCheckIn({ onGoHome }) {
                     className="text-link-btn"
                     style={{ fontSize: '0.78rem', fontWeight: 500, color: 'var(--ink-muted)' }}
                     onClick={() => {
-                      localStorage.removeItem('attendqr_student_profile');
+                      clearStudentProfile();
                       setStudentId('');
                       setStudentName('');
                       setHasSavedProfile(false);

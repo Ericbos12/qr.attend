@@ -455,8 +455,12 @@ function OtpPinBoxes({
 export default function LoginView({ onAuthenticated, initialError = '' }) {
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'verify-signup' | 'forgot' | 'verify-reset' | 'reset'
   const [lang, setLang] = useState(() => {
-    const saved = localStorage.getItem('attendqr_lang');
-    return COPY[saved] ? saved : 'en';
+    try {
+      const saved = localStorage.getItem('attendqr_lang');
+      return COPY[saved] ? saved : 'en';
+    } catch {
+      return 'en';
+    }
   });
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const langMenuRef = useRef(null);
@@ -483,7 +487,9 @@ export default function LoginView({ onAuthenticated, initialError = '' }) {
   const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
 
   useEffect(() => {
-    localStorage.setItem('attendqr_lang', lang);
+    try {
+      localStorage.setItem('attendqr_lang', lang);
+    } catch {}
     document.documentElement.lang = lang;
   }, [lang]);
 

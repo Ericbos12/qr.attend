@@ -2,38 +2,75 @@ const TOKEN_KEY = 'attendqr_teacher_token';
 const DEVICE_KEY = 'attendqr_student_device_id';
 const STUDENT_PROFILE_KEY = 'attendqr_student_profile';
 
+const memoryStorage = new Map();
+
+export function safeStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return memoryStorage.has(key) ? memoryStorage.get(key) : null;
+  }
+}
+
+export function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    memoryStorage.set(key, String(value));
+  }
+}
+
+export function safeStorageRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {}
+  memoryStorage.delete(key);
+}
+
+function getBrowserTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch {
+    return '';
+  }
+}
+
 export function getAuthToken() {
-  return localStorage.getItem(TOKEN_KEY) || '';
+  return safeStorageGet(TOKEN_KEY) || '';
 }
 
 export function setAuthToken(token) {
   if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
+    safeStorageSet(TOKEN_KEY, token);
   } else {
-    localStorage.removeItem(TOKEN_KEY);
+    safeStorageRemove(TOKEN_KEY);
   }
 }
 
 export function getOrCreateDeviceId() {
-  let id = localStorage.getItem(DEVICE_KEY);
+  let id = safeStorageGet(DEVICE_KEY);
   if (!id) {
     const rand = Math.random().toString(36).slice(2) + Date.now().toString(36);
     id = `dev_${rand}`;
-    localStorage.setItem(DEVICE_KEY, id);
+    safeStorageSet(DEVICE_KEY, id);
   }
   return id;
 }
 
 export function getSavedStudentProfile() {
   try {
-    return JSON.parse(localStorage.getItem(STUDENT_PROFILE_KEY) || 'null');
+    return JSON.parse(safeStorageGet(STUDENT_PROFILE_KEY) || 'null');
   } catch {
     return null;
   }
 }
 
 export function saveStudentProfile(profile) {
-  localStorage.setItem(STUDENT_PROFILE_KEY, JSON.stringify(profile));
+  safeStorageSet(STUDENT_PROFILE_KEY, JSON.stringify(profile));
+}
+
+export function clearStudentProfile() {
+  safeStorageRemove(STUDENT_PROFILE_KEY);
 }
 
 function buildQuery(params = {}) {
@@ -172,7 +209,7 @@ export const api = {
   removeRecord: (sessionId, recordId) =>
     request(`/api/sessions/${sessionId}/records/${recordId}`, { method: 'DELETE' }),
   getExportCsvUrl: (sessionId) =>
-    `/api/sessions/${sessionId}/export.csv?auth=${encodeURIComponent(getAuthToken())}`,
+    `/api/sessions/${sessionId}/export.csv${buildQuery({ auth: getAuthToken(), tz: getBrowserTimeZone() })}`,
   getStreamUrl: (sessionId) =>
     `/api/sessions/${sessionId}/stream?auth=${encodeURIComponent(getAuthToken())}`,
 
@@ -180,9 +217,9 @@ export const api = {
   getReportSummary: (filters = {}) =>
     request(`/api/reports/summary${buildQuery(filters)}`),
   getReportSummaryCsvUrl: (filters = {}) =>
-    `/api/reports/summary.csv${buildQuery({ ...filters, auth: getAuthToken() })}`,
+    `/api/reports/summary.csv${buildQuery({ ...filters, auth: getAuthToken(), tz: getBrowserTimeZone() })}`,
   getReportRecordsCsvUrl: (filters = {}) =>
-    `/api/reports/records.csv${buildQuery({ ...filters, auth: getAuthToken() })}`,
+    `/api/reports/records.csv${buildQuery({ ...filters, auth: getAuthToken(), tz: getBrowserTimeZone() })}`,
 
   // Public Student QR Claim + Check-In
   claimQrScan: (payload) =>

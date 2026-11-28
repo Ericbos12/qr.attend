@@ -43,6 +43,10 @@ const ALLOWED_ORIGINS = new Set(
     .map((o) => o.trim().replace(/\/+$/, ''))
     .filter(Boolean)
 );
+if (!IS_PRODUCTION) {
+  ALLOWED_ORIGINS.add('http://localhost:5173');
+  ALLOWED_ORIGINS.add('http://127.0.0.1:5173');
+}
 
 // Exclusive single Owner email lock (configured via .env ONLY — never hardcoded in code)
 const RAW_OWNER_EMAIL = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
@@ -354,7 +358,7 @@ function createRateLimiter({ windowMs, maxRequests, message }) {
 
 const apiRateLimit = createRateLimiter({
   windowMs: 60 * 1000,
-  maxRequests: 240,
+  maxRequests: 1200,
   message: 'Too many requests. Please slow down and try again shortly.',
 });
 
@@ -366,13 +370,13 @@ const authRateLimit = createRateLimiter({
 
 const claimRateLimit = createRateLimiter({
   windowMs: 60 * 1000,
-  maxRequests: 60,
+  maxRequests: 400,
   message: 'Too many scan requests from this network. Please wait a moment and retry.',
 });
 
 const checkinRateLimit = createRateLimiter({
   windowMs: 60 * 1000,
-  maxRequests: 45,
+  maxRequests: 400,
   message: 'Too many check-in attempts from this network. Please wait a moment and retry.',
 });
 
@@ -422,6 +426,38 @@ function escapeCsv(val) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
+}
+
+function formatCsvTimestamp(iso, rawTimeZone) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const tzCandidate = typeof rawTimeZone === 'string' ? rawTimeZone.trim().slice(0, 80) : '';
+  if (tzCandidate) {
+    try {
+      return new Intl.DateTimeFormat('en-GB', {
+        timeZone: tzCandidate,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      }).format(date);
+    } catch {
+      // Fall back to UTC below if timezone string is invalid
+    }
+  }
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(date) + ' UTC';
 }
 
 function sendCsv(res, filename, rows) {
@@ -1595,6 +1631,7 @@ app.get(
     const cls = await store.getClassById(session.classId);
     const records = (await store.getRecordsBySession(session.id)).reverse();
 
+    const tz = req.query.tz;
     const rows = [
       [
         'Course Code',
@@ -1617,7 +1654,7 @@ app.get(
         r.studentName,
         r.status === 'late' ? 'Late' : 'Present',
         r.method === 'qr' ? 'QR Scan' : 'Manual',
-        new Date(r.checkedInAt).toLocaleString(),
+        formatCsvTimestamp(r.checkedInAt, tz),
         r.note || '',
       ]),
     ];
@@ -1652,7 +1689,7 @@ app.get(
   '/api/reports/summary.csv',
   requireTeacherQueryAllowed,
   asyncHandler(async (req, res) => {
-    const { classId = null, from = null, to = null } = req.query;
+    const { classId = null, from = null, to = null, tz = '' } = req.query;
     const report = await store.getAttendanceReport(req.teacher.id, {
       classId: classId || null,
       from: from || null,
@@ -1684,7 +1721,7 @@ app.get(
         s.lateCount,
         s.qrCount,
         s.manualCount,
-        new Date(s.lastCheckedInAt).toLocaleString(),
+        formatCsvTimestamp(s.lastCheckedInAt, tz),
       ]),
     ];
 
@@ -1697,7 +1734,7 @@ app.get(
   '/api/reports/records.csv',
   requireTeacherQueryAllowed,
   asyncHandler(async (req, res) => {
-    const { classId = null, from = null, to = null } = req.query;
+    const { classId = null, from = null, to = null, tz = '' } = req.query;
     const report = await store.getAttendanceReport(req.teacher.id, {
       classId: classId || null,
       from: from || null,
@@ -1728,7 +1765,7 @@ app.get(
         r.studentName,
         r.status === 'late' ? 'Late' : 'Present',
         r.method === 'qr' ? 'QR Scan' : 'Manual',
-        new Date(r.checkedInAt).toLocaleString(),
+        formatCsvTimestamp(r.checkedInAt, tz),
         r.note || '',
       ]),
     ];
@@ -1804,9 +1841,12 @@ app.post(
       store.findTeacherById(session.teacherId),
     ]);
 
+    const nowMs = Date.now();
     res.json({
       ticketId: ticket.ticketId,
       expiresAt: ticket.expiresAt,
+      expiresInMs: Math.max(0, ticket.expiresAt - nowMs),
+      serverTime: nowMs,
       session: {
         id: session.id,
         title: session.title,
@@ -1889,6 +1929,31 @@ app.post(
       }
     }
 
+    // Atomically burn the single-use ticket before inserting to prevent concurrent reuse
+    const burned = await store.burnClaimTicket(ticketId);
+    if (!burned) {
+      const existingRecords = await store.getRecordsBySession(session.id);
+      const normalized = cleanStudentId.toUpperCase();
+      const already = existingRecords.find((r) => r.studentId.toUpperCase() === normalized);
+      if (already) {
+        const cls = await store.getClassById(session.classId);
+        return res.status(200).json({
+          alreadyCheckedIn: true,
+          message: 'Your attendance was already recorded for this session.',
+          record: sanitizeRecord(already),
+          classInfo: {
+            code: cls?.code || '',
+            name: cls?.name || '',
+            title: session.title,
+          },
+        });
+      }
+      return res.status(403).json({
+        error: 'This QR scan has already been used.',
+        code: 'TICKET_USED',
+      });
+    }
+
     const result = await store.addRecord({
       sessionId: session.id,
       studentId: cleanStudentId,
@@ -1902,7 +1967,6 @@ app.post(
     const cls = await store.getClassById(session.classId);
 
     if (result.error === 'ALREADY_CHECKED_IN') {
-      await store.burnClaimTicket(ticketId);
       return res.status(200).json({
         alreadyCheckedIn: true,
         message: 'Your attendance was already recorded for this session.',
@@ -1916,14 +1980,11 @@ app.post(
     }
 
     if (result.error === 'DEVICE_ALREADY_USED') {
-      await store.burnClaimTicket(ticketId);
       return res.status(409).json({
         error: `This device already submitted attendance for ${result.existing.studentName} (${result.existing.studentId}).`,
         code: 'DEVICE_ALREADY_USED',
       });
     }
-
-    await store.burnClaimTicket(ticketId);
 
     const safeRecord = sanitizeRecord(result.record);
     broadcastSessionEvent(session.id, 'checkin', safeRecord);
