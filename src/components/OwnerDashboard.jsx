@@ -11,8 +11,11 @@ import {
   Lock,
   Mail,
   KeyRound,
+  CreditCard,
+  Gift,
 } from 'lucide-react';
 import { api } from '../api';
+import { useFeedback } from './UiFeedback';
 
 function formatRelativeTime(iso) {
   if (!iso) return 'Never';
@@ -45,9 +48,11 @@ function formatDateShort(iso) {
 }
 
 export default function OwnerDashboard({ teacher }) {
+  const { toast } = useFeedback();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [grantingId, setGrantingId] = useState('');
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -135,6 +140,19 @@ export default function OwnerDashboard({ teacher }) {
     setOtpCode('');
     setGateInfo('Owner Monitor locked.');
     setGateError('');
+  }
+
+  async function handleGrantDays(user, days = 30) {
+    setGrantingId(user.id);
+    try {
+      const res = await api.grantOwnerSubscription(user.id, days);
+      toast(res?.message || `Granted ${days} days to ${user.name}.`, 'success');
+      await loadMetrics(true);
+    } catch (err) {
+      toast(err.message || 'Could not grant complimentary access.', 'error');
+    } finally {
+      setGrantingId('');
+    }
   }
 
   const filteredUsers = useMemo(() => {
@@ -353,6 +371,15 @@ export default function OwnerDashboard({ teacher }) {
       {/* Secondary Quick Totals Row */}
       <section className="owner-submetrics">
         <div className="owner-submetric-chip">
+          <CreditCard size={14} strokeWidth={1.8} aria-hidden="true" />
+          <span className="tnum">
+            <strong>GH₵ {Number(summary.paidRevenueGhs || 0).toLocaleString('en-GH')}</strong> revenue (
+            <strong>{summary.activePaidCount || 0}</strong> paid ·{' '}
+            <strong>{summary.trialingCount || 0}</strong> trial ·{' '}
+            <strong>{summary.expiredCount || 0}</strong> expired)
+          </span>
+        </div>
+        <div className="owner-submetric-chip">
           <Users size={14} strokeWidth={1.8} aria-hidden="true" />
           <span className="tnum">
             <strong>{summary.newUsersWeek}</strong> new accounts (7d)
@@ -498,6 +525,7 @@ export default function OwnerDashboard({ teacher }) {
               <thead>
                 <tr>
                   <th>User</th>
+                  <th>Plan</th>
                   <th>Presence</th>
                   <th>Last active</th>
                   <th>Courses</th>
@@ -512,6 +540,40 @@ export default function OwnerDashboard({ teacher }) {
                     <td>
                       <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{u.name}</div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>{u.email}</div>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span
+                          className={`billing-status-pill is-compact ${
+                            u.billing?.status === 'expired'
+                              ? 'is-expired'
+                              : u.billing?.status === 'trialing'
+                              ? 'is-trial'
+                              : 'is-active'
+                          }`}
+                        >
+                          {u.billing?.status === 'owner'
+                            ? 'Owner'
+                            : u.billing?.status === 'active'
+                            ? `${u.billing.daysRemaining}d Pro`
+                            : u.billing?.status === 'trialing'
+                            ? `${u.billing.daysRemaining}d Trial`
+                            : 'Expired'}
+                        </span>
+                        {u.billing?.status !== 'owner' && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ padding: '2px 7px', fontSize: '0.72rem' }}
+                            disabled={grantingId === u.id}
+                            onClick={() => handleGrantDays(u, 30)}
+                            title="Grant 30 complimentary days"
+                          >
+                            <Gift size={12} aria-hidden="true" />
+                            <span>{grantingId === u.id ? '...' : '+30d'}</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td>
                       {u.isOnline ? (

@@ -4,8 +4,18 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { initStore, store } from './store.js';
+import { initStore, store, computeTeacherBilling } from './store.js';
 import { getDb } from './db.js';
+import {
+  getBillingPlans,
+  getPlanByCode,
+  isPaystackConfigured,
+  getPaystackMode,
+  generatePaymentReference,
+  initializePaystackTransaction,
+  verifyPaystackTransaction,
+  verifyPaystackWebhookSignature,
+} from './paystack.js';
 import {
   verifyPassword,
   validateStrongPassword,
@@ -184,7 +194,15 @@ function getGoogleOAuthConfig(req) {
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '100kb', strict: true }));
+app.use(
+  express.json({
+    limit: '100kb',
+    strict: true,
+    verify: (req, _res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 
 // Lazy-initialize the database on first request (required for serverless cold starts on Vercel)
 let storeReadyPromise = null;
@@ -398,6 +416,12 @@ const ownerMetricsRateLimit = createRateLimiter({
   message: 'Too many requests. Please slow down.',
 });
 
+const billingRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 30,
+  message: 'Too many billing requests. Please wait a few minutes and try again.',
+});
+
 app.use('/api', apiRateLimit);
 
 // SSE listeners per sessionId
@@ -511,6 +535,24 @@ function createRequireTeacher({ allowQueryToken = false } = {}) {
 const requireTeacher = createRequireTeacher({ allowQueryToken: false });
 const requireTeacherQueryAllowed = createRequireTeacher({ allowQueryToken: true });
 
+// Subscription / 1-month free trial enforcement middleware
+function requireActiveSubscription(req, res, next) {
+  const teacher = req.teacher;
+  if (!teacher) {
+    return res.status(401).json({ error: 'Session expired. Please sign in again.' });
+  }
+  const billing = computeTeacherBilling(teacher, { isOwner: isOwnerEmail(teacher.email) });
+  if (!billing.hasAccess) {
+    return res.status(402).json({
+      error:
+        'Your 1-month free trial has ended. Subscribe via Mobile Money or Card to unlock your dashboard.',
+      code: 'SUBSCRIPTION_REQUIRED',
+      billing,
+    });
+  }
+  next();
+}
+
 function setOwnerSecurityHeaders(res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.setHeader('Pragma', 'no-cache');
@@ -598,13 +640,15 @@ const requireOwnerGate = asyncHandler(async (req, res, next) => {
 });
 
 function sanitizeTeacher(teacher) {
+  const owner = isOwnerEmail(teacher.email);
   const safe = {
     id: teacher.id,
     name: teacher.name,
     email: teacher.email,
     role: teacher.role || 'admin',
+    billing: computeTeacherBilling(teacher, { isOwner: owner }),
   };
-  if (isOwnerEmail(teacher.email)) {
+  if (owner) {
     safe.isOwner = true;
   }
   return safe;
@@ -1127,8 +1171,27 @@ app.get(
   ownerMetricsRateLimit,
   requireOwnerGate,
   asyncHandler(async (_req, res) => {
-    const metrics = await store.getOwnerPlatformMetrics();
+    const metrics = await store.getOwnerPlatformMetrics({ ownerEmail: OWNER_EMAIL });
     res.json(metrics);
+  })
+);
+
+app.post(
+  '/api/owner/users/:id/grant',
+  requireStealthOwner,
+  ownerMetricsRateLimit,
+  requireOwnerGate,
+  asyncHandler(async (req, res) => {
+    const days = Math.min(365, Math.max(1, Math.round(Number(req.body?.days) || 30)));
+    const updated = await store.grantTeacherSubscriptionDays(req.params.id, days, 'complimentary');
+    if (!updated) {
+      return res.status(404).json({ error: 'Instructor account not found.' });
+    }
+    res.json({
+      ok: true,
+      teacher: sanitizeTeacher(updated),
+      message: `Granted ${days} days of complimentary access to ${updated.name}.`,
+    });
   })
 );
 
@@ -1353,11 +1416,224 @@ app.post(
 );
 
 // ==========================================
+// BILLING & PAYSTACK PAYMENT ROUTES
+// ==========================================
+function getTrustedBillingCallbackUrl(req) {
+  const configuredAppUrl = String(process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (configuredAppUrl) {
+    try {
+      const parsed = new URL(configuredAppUrl);
+      const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+      if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && isLocal)) {
+        return `${parsed.origin}/billing`;
+      }
+    } catch {
+      // Fall through to verified request origin
+    }
+  }
+
+  const reqHeaderOrigin =
+    typeof req.headers.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : '';
+  const sameOrigin = getRequestOrigin(req);
+  if (reqHeaderOrigin && (reqHeaderOrigin === sameOrigin || ALLOWED_ORIGINS.has(reqHeaderOrigin))) {
+    return `${reqHeaderOrigin}/billing`;
+  }
+
+  if (IS_VERCEL) {
+    const vercelProdHost = (process.env.VERCEL_PROJECT_PRODUCTION_URL || '')
+      .trim()
+      .replace(/^https?:\/\//i, '')
+      .replace(/\/+$/, '');
+    if (vercelProdHost && /^[a-z0-9.-]+$/i.test(vercelProdHost)) {
+      return `https://${vercelProdHost}/billing`;
+    }
+  }
+
+  return `${sameOrigin}/billing`;
+}
+
+app.get(
+  '/api/billing/status',
+  requireTeacher,
+  asyncHandler(async (req, res) => {
+    const payments = await store.getPaymentsByTeacher(req.teacher.id, 25);
+    const configured = isPaystackConfigured();
+    res.json({
+      billing: computeTeacherBilling(req.teacher, { isOwner: isOwnerEmail(req.teacher.email) }),
+      plans: getBillingPlans(),
+      paystackConfigured: configured,
+      paystackMode: getPaystackMode(),
+      payments,
+    });
+  })
+);
+
+app.post(
+  '/api/billing/checkout',
+  requireTeacher,
+  billingRateLimit,
+  asyncHandler(async (req, res) => {
+    const plan = getPlanByCode(req.body?.planCode);
+    if (!plan) {
+      return res.status(400).json({ error: 'Please select a valid subscription plan.' });
+    }
+    if (!isPaystackConfigured()) {
+      return res.status(503).json({
+        error:
+          'Paystack is not configured on this server yet. Add PAYSTACK_SECRET_KEY to your environment variables.',
+        code: 'PAYSTACK_NOT_CONFIGURED',
+      });
+    }
+
+    const reference = generatePaymentReference();
+    await store.createPendingPayment({
+      reference,
+      teacherId: req.teacher.id,
+      planCode: plan.code,
+      amountPesewas: plan.amountPesewas,
+      currency: plan.currency,
+      periodDays: plan.periodDays,
+    });
+
+    const callbackUrl = getTrustedBillingCallbackUrl(req);
+    try {
+      const tx = await initializePaystackTransaction({
+        email: req.teacher.email,
+        amountPesewas: plan.amountPesewas,
+        currency: plan.currency,
+        reference,
+        callbackUrl,
+        metadata: {
+          teacherId: req.teacher.id,
+          planCode: plan.code,
+          planName: plan.name,
+          periodDays: plan.periodDays,
+        },
+      });
+
+      res.json({
+        ok: true,
+        reference: tx.reference,
+        authorizationUrl: tx.authorizationUrl,
+      });
+    } catch (err) {
+      await store.markPaymentFailed(reference).catch(() => {});
+      return res.status(err.status || 502).json({
+        error: err.message || 'Could not start Paystack checkout. Please try again.',
+        code: err.code || 'PAYSTACK_API_ERROR',
+      });
+    }
+  })
+);
+
+app.post(
+  '/api/billing/verify',
+  requireTeacher,
+  billingRateLimit,
+  asyncHandler(async (req, res) => {
+    const reference = sanitizeText(req.body?.reference || '', 120);
+    if (!reference) {
+      return res.status(400).json({ error: 'Payment reference is required.' });
+    }
+
+    const payment = await store.getPaymentByReference(reference);
+    if (!payment || payment.teacherId !== req.teacher.id) {
+      return res.status(404).json({ error: 'Payment record not found for this account.' });
+    }
+
+    if (payment.status === 'success') {
+      const freshTeacher = await store.findTeacherById(req.teacher.id);
+      return res.json({
+        ok: true,
+        alreadyProcessed: true,
+        payment,
+        teacher: sanitizeTeacher(freshTeacher || req.teacher),
+        message: 'Your subscription is already active.',
+      });
+    }
+
+    const txData = await verifyPaystackTransaction(reference);
+    if (txData?.status !== 'success') {
+      if (txData?.status === 'failed' || txData?.status === 'abandoned') {
+        await store.markPaymentFailed(reference).catch(() => {});
+      }
+      return res.status(400).json({
+        error:
+          txData?.gateway_response ||
+          'This payment has not completed yet. If you were debited, wait a moment and retry verification.',
+        code: 'PAYMENT_NOT_SUCCESSFUL',
+      });
+    }
+
+    const paidAmount = Number(txData.amount);
+    const paidCurrency = String(txData.currency || '').toUpperCase();
+    if (paidAmount !== payment.amountPesewas || paidCurrency !== payment.currency.toUpperCase()) {
+      return res.status(400).json({
+        error: 'Payment amount or currency mismatch detected. Please contact support with your reference.',
+        code: 'PAYMENT_AMOUNT_MISMATCH',
+      });
+    }
+
+    const completed = await store.completePaymentAndExtendSubscription({
+      reference,
+      channel: txData.channel || '',
+      paystackId: String(txData.id || ''),
+      paidAt: txData.paid_at || new Date().toISOString(),
+    });
+
+    if (!completed.ok) {
+      return res.status(400).json({ error: completed.error || 'Could not activate subscription.' });
+    }
+
+    const safeTeacher = sanitizeTeacher(completed.teacher);
+    res.json({
+      ok: true,
+      alreadyProcessed: completed.alreadyProcessed,
+      payment: completed.payment,
+      teacher: safeTeacher,
+      message: 'Payment confirmed. Your subscription is now active.',
+    });
+  })
+);
+
+// Paystack server-to-server webhook (HMAC-SHA512 verified against raw request bytes)
+app.post(
+  '/api/webhooks/paystack',
+  asyncHandler(async (req, res) => {
+    const signature = req.headers['x-paystack-signature'];
+    if (!verifyPaystackWebhookSignature(req.rawBody, signature)) {
+      return res.status(401).json({ error: 'Invalid webhook signature.' });
+    }
+
+    const event = req.body;
+    if (event?.event === 'charge.success' && event?.data?.reference) {
+      const reference = String(event.data.reference).trim();
+      const payment = await store.getPaymentByReference(reference);
+      if (payment) {
+        const paidAmount = Number(event.data.amount);
+        const paidCurrency = String(event.data.currency || '').toUpperCase();
+        if (paidAmount === payment.amountPesewas && paidCurrency === payment.currency.toUpperCase()) {
+          await store.completePaymentAndExtendSubscription({
+            reference,
+            channel: event.data.channel || '',
+            paystackId: String(event.data.id || ''),
+            paidAt: event.data.paid_at || new Date().toISOString(),
+          });
+        }
+      }
+    }
+
+    res.status(200).json({ received: true });
+  })
+);
+
+// ==========================================
 // SAVED COURSE CODES / CLASSES ROUTES
 // ==========================================
 app.get(
   '/api/classes',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const classes = await store.getClassesByTeacher(req.teacher.id);
     res.json({ classes });
@@ -1367,6 +1643,7 @@ app.get(
 app.post(
   '/api/classes',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const { code, name, room } = req.body || {};
     if (!code?.trim() || !name?.trim()) {
@@ -1385,6 +1662,7 @@ app.post(
 app.patch(
   '/api/classes/:id',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const cls = await store.getClassById(req.params.id);
     if (!cls || cls.teacherId !== req.teacher.id) {
@@ -1399,6 +1677,7 @@ app.patch(
 app.delete(
   '/api/classes/:id',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const cls = await store.getClassById(req.params.id);
     if (!cls || cls.teacherId !== req.teacher.id) {
@@ -1415,6 +1694,7 @@ app.delete(
 app.get(
   '/api/sessions',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const classId = req.query.classId || null;
     const rawSessions = await store.getSessionsByTeacher(req.teacher.id, classId);
@@ -1426,6 +1706,7 @@ app.get(
 app.post(
   '/api/sessions',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const {
       classId,
@@ -1457,6 +1738,7 @@ app.post(
 app.get(
   '/api/sessions/:id',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const session = await store.getSessionById(req.params.id);
     if (!session || session.teacherId !== req.teacher.id) {
@@ -1479,6 +1761,7 @@ app.get(
 app.get(
   '/api/sessions/:id/qr',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const session = await store.getSessionById(req.params.id);
     if (!session || session.teacherId !== req.teacher.id) {
@@ -1498,6 +1781,7 @@ app.get(
 app.patch(
   '/api/sessions/:id',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const session = await store.getSessionById(req.params.id);
     if (!session || session.teacherId !== req.teacher.id) {
@@ -1513,6 +1797,7 @@ app.patch(
 app.delete(
   '/api/sessions/:id',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const session = await store.getSessionById(req.params.id);
     if (!session || session.teacherId !== req.teacher.id) {
@@ -1527,6 +1812,7 @@ app.delete(
 app.get(
   '/api/sessions/:id/stream',
   requireTeacherQueryAllowed,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const session = await store.getSessionById(req.params.id);
     if (!session || session.teacherId !== req.teacher.id) {
@@ -1569,6 +1855,7 @@ app.get(
 app.post(
   '/api/sessions/:id/manual-checkin',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const session = await store.getSessionById(req.params.id);
     if (!session || session.teacherId !== req.teacher.id) {
@@ -1601,6 +1888,7 @@ app.post(
 app.patch(
   '/api/sessions/:id/records/:recordId',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const session = await store.getSessionById(req.params.id);
     if (!session || session.teacherId !== req.teacher.id) {
@@ -1620,6 +1908,7 @@ app.patch(
 app.delete(
   '/api/sessions/:id/records/:recordId',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const session = await store.getSessionById(req.params.id);
     if (!session || session.teacherId !== req.teacher.id) {
@@ -1638,6 +1927,7 @@ app.delete(
 app.get(
   '/api/sessions/:id/export.csv',
   requireTeacherQueryAllowed,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const session = await store.getSessionById(req.params.id);
     if (!session || session.teacherId !== req.teacher.id) {
@@ -1685,6 +1975,7 @@ app.get(
 app.get(
   '/api/reports/summary',
   requireTeacher,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const { classId = null, from = null, to = null } = req.query;
     const report = await store.getAttendanceReport(req.teacher.id, {
@@ -1703,6 +1994,7 @@ app.get(
 app.get(
   '/api/reports/summary.csv',
   requireTeacherQueryAllowed,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const { classId = null, from = null, to = null, tz = '' } = req.query;
     const report = await store.getAttendanceReport(req.teacher.id, {
@@ -1748,6 +2040,7 @@ app.get(
 app.get(
   '/api/reports/records.csv',
   requireTeacherQueryAllowed,
+  requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const { classId = null, from = null, to = null, tz = '' } = req.query;
     const report = await store.getAttendanceReport(req.teacher.id, {

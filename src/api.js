@@ -138,10 +138,28 @@ export const api = {
   me: () => request('/api/auth/me'),
   heartbeat: () => request('/api/auth/heartbeat', { method: 'POST' }),
   getOwnerMetrics: () => request('/api/owner/metrics'),
+  grantOwnerSubscription: (teacherId, days = 30) =>
+    request(`/api/owner/users/${encodeURIComponent(teacherId)}/grant`, {
+      method: 'POST',
+      body: JSON.stringify({ days }),
+    }),
   requestOwnerCode: () => request('/api/owner/request-code', { method: 'POST' }),
   verifyOwnerCode: (code) =>
     request('/api/owner/verify-code', { method: 'POST', body: JSON.stringify({ code }) }),
   lockOwnerMonitor: () => request('/api/owner/lock', { method: 'POST' }),
+
+  // Billing & Paystack Payments
+  getBillingStatus: () => request('/api/billing/status'),
+  startBillingCheckout: (planCode) =>
+    request('/api/billing/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ planCode }),
+    }),
+  verifyBillingPayment: (reference) =>
+    request('/api/billing/verify', {
+      method: 'POST',
+      body: JSON.stringify({ reference }),
+    }),
   changePassword: (currentPassword, newPassword) =>
     request('/api/auth/change-password', {
       method: 'POST',

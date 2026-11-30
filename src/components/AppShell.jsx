@@ -17,6 +17,8 @@ import {
   Send,
   AlertTriangle,
   Activity,
+  CreditCard,
+  Lock,
 } from 'lucide-react';
 import { api, setAuthToken } from '../api';
 import { evaluatePassword } from '../passwordPolicy';
@@ -25,22 +27,25 @@ import BrandLogo from './BrandLogo';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
 
 const NAV_ITEMS = [
-  { path: '/', label: 'Overview', icon: LayoutGrid, match: (p) => p === '/' },
-  { path: '/courses', label: 'Courses', icon: BookOpen, match: (p) => p === '/courses' },
+  { path: '/', label: 'Overview', icon: LayoutGrid, match: (p) => p === '/', workspace: true },
+  { path: '/courses', label: 'Courses', icon: BookOpen, match: (p) => p === '/courses', workspace: true },
   {
     path: '/sessions',
     label: 'Live session',
     icon: Radio,
     match: (p) => p === '/sessions' || p.startsWith('/session/'),
+    workspace: true,
   },
-  { path: '/reports', label: 'Reports', icon: BarChart3, match: (p) => p === '/reports' },
-  { path: '/checkin', label: 'Student check-in', icon: ScanLine, match: (p) => p === '/checkin' },
+  { path: '/reports', label: 'Reports', icon: BarChart3, match: (p) => p === '/reports', workspace: true },
+  { path: '/billing', label: 'Billing', icon: CreditCard, match: (p) => p === '/billing', workspace: false },
+  { path: '/checkin', label: 'Student check-in', icon: ScanLine, match: (p) => p === '/checkin', workspace: false },
 ];
 
 function getPageCrumbLabel(path) {
   if (path === '/courses') return 'Courses';
   if (path === '/sessions') return 'Live session';
   if (path === '/reports') return 'Reports';
+  if (path === '/billing') return 'Billing';
   if (path === '/admin') return 'Active Users';
   if (path.startsWith('/session/')) return 'Live session';
   return 'Overview';
@@ -49,6 +54,7 @@ function getPageCrumbLabel(path) {
 export default function AppShell({
   path,
   teacher,
+  subscriptionLocked = false,
   onNavigate,
   onLogout,
   liveSessions = [],
@@ -185,6 +191,7 @@ export default function AppShell({
   });
   const avatarInitial = (teacher?.name || 'A').trim().charAt(0).toUpperCase() || 'A';
   const currentLabel = getPageCrumbLabel(path);
+  const billing = teacher?.billing || null;
 
   const sidebarContent = (
     <div className="sidebar-inner">
@@ -192,7 +199,7 @@ export default function AppShell({
         <button
           type="button"
           className="sidebar-brand"
-          onClick={() => onNavigate('/')}
+          onClick={() => onNavigate(subscriptionLocked ? '/billing' : '/')}
         >
           <BrandLogo size={32} dark />
         </button>
@@ -200,18 +207,29 @@ export default function AppShell({
         <nav className="sidebar-nav" aria-label="Primary navigation">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
+            const isItemLocked = subscriptionLocked && item.workspace;
             const active = item.match(path);
             return (
               <button
                 key={item.path}
                 type="button"
-                className={`sidebar-link ${active ? 'active' : ''}`}
-                onClick={() => onNavigate(item.path)}
+                className={`sidebar-link ${active ? 'active' : ''} ${isItemLocked ? 'is-locked' : ''}`}
+                onClick={() => onNavigate(isItemLocked ? '/billing' : item.path)}
+                title={isItemLocked ? 'Subscribe to unlock dashboard' : undefined}
               >
                 <Icon size={16} strokeWidth={1.75} />
                 <span>{item.label}</span>
-                {item.path === '/sessions' && liveSessions.length > 0 && (
+                {isItemLocked && (
+                  <Lock size={13} className="sidebar-lock-icon" aria-label="Locked" />
+                )}
+                {!isItemLocked && item.path === '/sessions' && liveSessions.length > 0 && (
                   <span className="sidebar-live-dot" aria-label={`${liveSessions.length} active`} />
+                )}
+                {item.path === '/billing' && billing?.status === 'expired' && (
+                  <span className="sidebar-billing-pill is-expired">Action</span>
+                )}
+                {item.path === '/billing' && billing?.status === 'trialing' && (
+                  <span className="sidebar-billing-pill is-trial tnum">{billing.daysRemaining}d</span>
                 )}
               </button>
             );
@@ -331,6 +349,31 @@ export default function AppShell({
           </div>
 
           <div className="topbar-right">
+            {billing && billing.status === 'trialing' && (
+              <button
+                type="button"
+                className={`topbar-billing-pill ${billing.daysRemaining <= 7 ? 'is-urgent' : ''}`}
+                onClick={() => onNavigate('/billing')}
+                title="View trial & subscription plans"
+              >
+                <CreditCard size={13} aria-hidden="true" />
+                <span className="tnum">
+                  Trial: {billing.daysRemaining}d left
+                </span>
+              </button>
+            )}
+
+            {billing && billing.status === 'expired' && (
+              <button
+                type="button"
+                className="topbar-billing-pill is-expired"
+                onClick={() => onNavigate('/billing')}
+              >
+                <Lock size={13} aria-hidden="true" />
+                <span>Trial expired · Upgrade</span>
+              </button>
+            )}
+
             {primaryLive && (
               <button
                 type="button"

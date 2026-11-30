@@ -14,7 +14,10 @@ const SCHEMA_STATEMENTS = [
     role TEXT NOT NULL DEFAULT 'admin',
     password_hash TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    last_seen_at TEXT
+    last_seen_at TEXT,
+    trial_ends_at TEXT,
+    subscription_ends_at TEXT,
+    subscription_plan TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS password_resets (
     token_hash TEXT PRIMARY KEY,
@@ -111,6 +114,21 @@ const SCHEMA_STATEMENTS = [
     failures INTEGER NOT NULL DEFAULT 0,
     reset_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS payments (
+    reference TEXT PRIMARY KEY,
+    teacher_id TEXT NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+    plan_code TEXT NOT NULL,
+    amount_pesewas INTEGER NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'GHS',
+    status TEXT NOT NULL DEFAULT 'pending',
+    channel TEXT NOT NULL DEFAULT '',
+    paystack_id TEXT NOT NULL DEFAULT '',
+    period_days INTEGER NOT NULL,
+    period_start TEXT,
+    period_end TEXT,
+    created_at TEXT NOT NULL,
+    paid_at TEXT
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_classes_teacher ON classes(teacher_id)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_teacher_started ON sessions(teacher_id, started_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_class ON sessions(class_id)`,
@@ -119,6 +137,7 @@ const SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_password_resets_teacher ON password_resets(teacher_id)`,
   `CREATE INDEX IF NOT EXISTS idx_claim_tickets_expires ON claim_tickets(expires_at)`,
   `CREATE INDEX IF NOT EXISTS idx_owner_gate_teacher ON owner_gate_sessions(teacher_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_payments_teacher_created ON payments(teacher_id, created_at DESC)`,
 ];
 
 function convertPlaceholdersToPg(sql) {
@@ -154,9 +173,23 @@ class SqliteAdapter {
 
     // Safe additive migration for existing SQLite databases
     const teacherCols = this.conn.prepare('PRAGMA table_info(teachers)').all();
-    if (!teacherCols.some((c) => c.name === 'last_seen_at')) {
+    const colNames = new Set(teacherCols.map((c) => c.name));
+    if (!colNames.has('last_seen_at')) {
       this.conn.exec('ALTER TABLE teachers ADD COLUMN last_seen_at TEXT');
     }
+    if (!colNames.has('trial_ends_at')) {
+      this.conn.exec('ALTER TABLE teachers ADD COLUMN trial_ends_at TEXT');
+    }
+    if (!colNames.has('subscription_ends_at')) {
+      this.conn.exec('ALTER TABLE teachers ADD COLUMN subscription_ends_at TEXT');
+    }
+    if (!colNames.has('subscription_plan')) {
+      this.conn.exec('ALTER TABLE teachers ADD COLUMN subscription_plan TEXT');
+    }
+    const defaultTrialEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    this.conn
+      .prepare('UPDATE teachers SET trial_ends_at = ? WHERE trial_ends_at IS NULL')
+      .run(defaultTrialEnd);
   }
 
   async query(sql, params = []) {
@@ -241,6 +274,14 @@ class PostgresAdapter {
       Boolean(this.unpooledConnectionString) &&
       this.unpooledConnectionString !== this.connectionString;
 
+    const defaultTrialEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const pgTeacherMigrations = [
+      'ALTER TABLE teachers ADD COLUMN IF NOT EXISTS last_seen_at TEXT',
+      'ALTER TABLE teachers ADD COLUMN IF NOT EXISTS trial_ends_at TEXT',
+      'ALTER TABLE teachers ADD COLUMN IF NOT EXISTS subscription_ends_at TEXT',
+      'ALTER TABLE teachers ADD COLUMN IF NOT EXISTS subscription_plan TEXT',
+    ];
+
     if (useDirectForSchema) {
       const ddlClient = new Client({
         connectionString: this.unpooledConnectionString,
@@ -252,7 +293,13 @@ class PostgresAdapter {
         for (const stmt of SCHEMA_STATEMENTS) {
           await ddlClient.query(stmt);
         }
-        await ddlClient.query('ALTER TABLE teachers ADD COLUMN IF NOT EXISTS last_seen_at TEXT');
+        for (const stmt of pgTeacherMigrations) {
+          await ddlClient.query(stmt);
+        }
+        await ddlClient.query(
+          'UPDATE teachers SET trial_ends_at = $1 WHERE trial_ends_at IS NULL',
+          [defaultTrialEnd]
+        );
       } finally {
         await ddlClient.end();
       }
@@ -260,7 +307,13 @@ class PostgresAdapter {
       for (const stmt of SCHEMA_STATEMENTS) {
         await this.pool.query(stmt);
       }
-      await this.pool.query('ALTER TABLE teachers ADD COLUMN IF NOT EXISTS last_seen_at TEXT');
+      for (const stmt of pgTeacherMigrations) {
+        await this.pool.query(stmt);
+      }
+      await this.pool.query(
+        'UPDATE teachers SET trial_ends_at = $1 WHERE trial_ends_at IS NULL',
+        [defaultTrialEnd]
+      );
     }
   }
 

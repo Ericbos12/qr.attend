@@ -6,6 +6,80 @@ import { initDatabase, getDb, getLegacyJsonPath } from './db.js';
 const RESET_TTL_MS = 15 * 60 * 1000;
 const SIGNUP_CODE_TTL_MS = 15 * 60 * 1000;
 const SIGNUP_MAX_ATTEMPTS = 5;
+export const FREE_TRIAL_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function computeTeacherBilling(teacher, { isOwner = false, nowMs = Date.now() } = {}) {
+  const trialEndsAt = teacher?.trialEndsAt || null;
+  const subscriptionEndsAt = teacher?.subscriptionEndsAt || null;
+  const subscriptionPlan = teacher?.subscriptionPlan || null;
+
+  const trialEndMs = trialEndsAt ? Date.parse(trialEndsAt) : 0;
+  const subEndMs = subscriptionEndsAt ? Date.parse(subscriptionEndsAt) : 0;
+
+  if (isOwner) {
+    return {
+      status: 'owner',
+      hasAccess: true,
+      trialEndsAt,
+      subscriptionEndsAt,
+      accessEndsAt: null,
+      daysRemaining: null,
+      planCode: 'owner',
+      planName: 'Owner (Unlimited)',
+    };
+  }
+
+  const hasValidSub = Number.isFinite(subEndMs) && subEndMs > nowMs;
+  const hasValidTrial = Number.isFinite(trialEndMs) && trialEndMs > nowMs;
+
+  if (hasValidSub) {
+    const daysRemaining = Math.max(1, Math.ceil((subEndMs - nowMs) / DAY_MS));
+    const planLabel =
+      subscriptionPlan === 'semester'
+        ? 'Semester Pass'
+        : subscriptionPlan === 'monthly'
+        ? 'Monthly Pass'
+        : subscriptionPlan === 'complimentary'
+        ? 'Complimentary Access'
+        : 'Active Subscription';
+    return {
+      status: 'active',
+      hasAccess: true,
+      trialEndsAt,
+      subscriptionEndsAt,
+      accessEndsAt: subscriptionEndsAt,
+      daysRemaining,
+      planCode: subscriptionPlan || 'pro',
+      planName: planLabel,
+    };
+  }
+
+  if (hasValidTrial) {
+    const daysRemaining = Math.max(1, Math.ceil((trialEndMs - nowMs) / DAY_MS));
+    return {
+      status: 'trialing',
+      hasAccess: true,
+      trialEndsAt,
+      subscriptionEndsAt,
+      accessEndsAt: trialEndsAt,
+      daysRemaining,
+      planCode: 'trial',
+      planName: '1-Month Free Trial',
+    };
+  }
+
+  return {
+    status: 'expired',
+    hasAccess: false,
+    trialEndsAt,
+    subscriptionEndsAt,
+    accessEndsAt: subscriptionEndsAt || trialEndsAt,
+    daysRemaining: 0,
+    planCode: subscriptionPlan || 'trial',
+    planName: 'Expired',
+  };
+}
 
 function mapTeacher(row) {
   if (!row) return null;
@@ -17,6 +91,29 @@ function mapTeacher(row) {
     passwordHash: row.password_hash,
     createdAt: row.created_at,
     lastSeenAt: row.last_seen_at || null,
+    trialEndsAt: row.trial_ends_at || null,
+    subscriptionEndsAt: row.subscription_ends_at || null,
+    subscriptionPlan: row.subscription_plan || null,
+  };
+}
+
+function mapPayment(row) {
+  if (!row) return null;
+  return {
+    reference: row.reference,
+    teacherId: row.teacher_id,
+    planCode: row.plan_code,
+    amountPesewas: Number(row.amount_pesewas) || 0,
+    amountGhs: (Number(row.amount_pesewas) || 0) / 100,
+    currency: row.currency || 'GHS',
+    status: row.status || 'pending',
+    channel: row.channel || '',
+    paystackId: row.paystack_id || '',
+    periodDays: Number(row.period_days) || 30,
+    periodStart: row.period_start || null,
+    periodEnd: row.period_end || null,
+    createdAt: row.created_at,
+    paidAt: row.paid_at || null,
   };
 }
 
@@ -252,18 +349,30 @@ export const store = {
   },
 
   async createTeacher({ name, email, password }) {
+    const nowMs = Date.now();
     const teacher = {
       id: `teacher_${crypto.randomBytes(6).toString('hex')}`,
       name: sanitizeText(name, 100) || 'Instructor',
       email: sanitizeText(email, 254).toLowerCase(),
       role: 'admin',
       passwordHash: hashPassword(password),
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(nowMs).toISOString(),
+      trialEndsAt: new Date(nowMs + FREE_TRIAL_DAYS * DAY_MS).toISOString(),
+      subscriptionEndsAt: null,
+      subscriptionPlan: null,
     };
     await getDb().execute(
-      `INSERT INTO teachers (id, name, email, role, password_hash, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [teacher.id, teacher.name, teacher.email, teacher.role, teacher.passwordHash, teacher.createdAt]
+      `INSERT INTO teachers (id, name, email, role, password_hash, created_at, trial_ends_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        teacher.id,
+        teacher.name,
+        teacher.email,
+        teacher.role,
+        teacher.passwordHash,
+        teacher.createdAt,
+        teacher.trialEndsAt,
+      ]
     );
     return teacher;
   },
@@ -347,20 +456,32 @@ export const store = {
       return { ok: false, status: 409, error: 'An administrator account with this email already exists.' };
     }
 
+    const nowMs = Date.now();
     const teacher = {
       id: `teacher_${crypto.randomBytes(6).toString('hex')}`,
       name: row.name,
       email: normalizedEmail,
       role: 'admin',
       passwordHash: row.password_hash,
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(nowMs).toISOString(),
+      trialEndsAt: new Date(nowMs + FREE_TRIAL_DAYS * DAY_MS).toISOString(),
+      subscriptionEndsAt: null,
+      subscriptionPlan: null,
     };
 
     await getDb().transaction(async (tx) => {
       await tx.execute(
-        `INSERT INTO teachers (id, name, email, role, password_hash, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [teacher.id, teacher.name, teacher.email, teacher.role, teacher.passwordHash, teacher.createdAt]
+        `INSERT INTO teachers (id, name, email, role, password_hash, created_at, trial_ends_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          teacher.id,
+          teacher.name,
+          teacher.email,
+          teacher.role,
+          teacher.passwordHash,
+          teacher.createdAt,
+          teacher.trialEndsAt,
+        ]
       );
       await tx.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
     });
@@ -1140,18 +1261,22 @@ export const store = {
     }
   },
 
-  async getOwnerPlatformMetrics() {
+  async getOwnerPlatformMetrics({ ownerEmail = '' } = {}) {
     const db = getDb();
     const nowMs = Date.now();
     const onlineCutoffMs = nowMs - 5 * 60 * 1000; // 5 minutes
     const dayCutoffMs = nowMs - 24 * 60 * 60 * 1000; // 24 hours
     const weekCutoffMs = nowMs - 7 * 24 * 60 * 60 * 1000; // 7 days
+    const cleanOwnerEmail = String(ownerEmail || '').trim().toLowerCase();
 
-    const [teachers, classes, sessions, records] = await Promise.all([
-      db.query(`SELECT id, name, email, role, created_at, last_seen_at FROM teachers`),
+    const [teachers, classes, sessions, records, payments] = await Promise.all([
+      db.query(
+        `SELECT id, name, email, role, created_at, last_seen_at, trial_ends_at, subscription_ends_at, subscription_plan FROM teachers`
+      ),
       db.query(`SELECT id, teacher_id, code, name, room FROM classes`),
       db.query(`SELECT id, teacher_id, class_id, title, room, status, started_at, ended_at FROM sessions`),
       db.query(`SELECT id, session_id, checked_in_at FROM records`),
+      db.query(`SELECT reference, teacher_id, amount_pesewas, currency, status, paid_at FROM payments`),
     ]);
 
     const classById = new Map(classes.map((c) => [c.id, c]));
@@ -1209,6 +1334,18 @@ export const store = {
     let activeToday = 0;
     let activeWeek = 0;
     let newUsersWeek = 0;
+    let activePaidCount = 0;
+    let trialingCount = 0;
+    let expiredCount = 0;
+
+    let totalRevenuePesewas = 0;
+    let successfulPaymentsCount = 0;
+    for (const p of payments) {
+      if (p.status === 'success') {
+        totalRevenuePesewas += Number(p.amount_pesewas) || 0;
+        successfulPaymentsCount += 1;
+      }
+    }
 
     const users = teachers.map((t) => {
       const lastSeenMs = t.last_seen_at ? Date.parse(t.last_seen_at) : 0;
@@ -1216,11 +1353,23 @@ export const store = {
       const isOnline = lastSeenMs >= onlineCutoffMs;
       const isActiveToday = lastSeenMs >= dayCutoffMs;
       const isActiveWeek = lastSeenMs >= weekCutoffMs;
+      const isOwnerUser = Boolean(cleanOwnerEmail && String(t.email || '').trim().toLowerCase() === cleanOwnerEmail);
+      const billing = computeTeacherBilling(
+        {
+          trialEndsAt: t.trial_ends_at || null,
+          subscriptionEndsAt: t.subscription_ends_at || null,
+          subscriptionPlan: t.subscription_plan || null,
+        },
+        { isOwner: isOwnerUser, nowMs }
+      );
 
       if (isOnline) onlineNow += 1;
       if (isActiveToday) activeToday += 1;
       if (isActiveWeek) activeWeek += 1;
       if (createdMs >= weekCutoffMs) newUsersWeek += 1;
+      if (billing.status === 'active') activePaidCount += 1;
+      else if (billing.status === 'trialing') trialingCount += 1;
+      else if (billing.status === 'expired') expiredCount += 1;
 
       return {
         id: t.id,
@@ -1235,6 +1384,7 @@ export const store = {
         sessionsCount: sessionsByTeacher.get(t.id) || 0,
         liveSessionsCount: liveSessionsByTeacher.get(t.id) || 0,
         checkInsCount: checkInsByTeacher.get(t.id) || 0,
+        billing,
       };
     });
 
@@ -1259,6 +1409,11 @@ export const store = {
         checkInsToday,
         checkInsLast5Min,
         totalCheckIns: records.length,
+        activePaidCount,
+        trialingCount,
+        expiredCount,
+        successfulPaymentsCount,
+        paidRevenueGhs: totalRevenuePesewas / 100,
       },
       liveSessions,
       users,
@@ -1543,5 +1698,180 @@ export const store = {
     const key = String(rawKey || '').trim().toLowerCase().slice(0, 300);
     if (!key) return;
     await getDb().execute(`DELETE FROM account_lockouts WHERE lock_key = ?`, [key]);
+  },
+
+  // ==========================================
+  // PAYMENTS & SUBSCRIPTIONS (PAYSTACK / GHS)
+  // ==========================================
+  async createPendingPayment({
+    reference,
+    teacherId,
+    planCode,
+    amountPesewas,
+    currency = 'GHS',
+    periodDays = 30,
+  }) {
+    const createdAt = new Date().toISOString();
+    await getDb().execute(
+      `INSERT INTO payments (
+         reference, teacher_id, plan_code, amount_pesewas, currency, status,
+         channel, paystack_id, period_days, created_at
+       ) VALUES (?, ?, ?, ?, ?, 'pending', '', '', ?, ?)`,
+      [reference, teacherId, planCode, amountPesewas, currency, periodDays, createdAt]
+    );
+    const row = await getDb().queryOne(`SELECT * FROM payments WHERE reference = ?`, [reference]);
+    return mapPayment(row);
+  },
+
+  async getPaymentByReference(reference) {
+    if (typeof reference !== 'string' || !reference.trim()) return null;
+    const row = await getDb().queryOne(`SELECT * FROM payments WHERE reference = ?`, [
+      reference.trim(),
+    ]);
+    return mapPayment(row);
+  },
+
+  async getPaymentsByTeacher(teacherId, limit = 25) {
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
+    const rows = await getDb().query(
+      `SELECT * FROM payments WHERE teacher_id = ? ORDER BY created_at DESC LIMIT ?`,
+      [teacherId, safeLimit]
+    );
+    return rows.map(mapPayment);
+  },
+
+  async markPaymentFailed(reference) {
+    if (typeof reference !== 'string' || !reference.trim()) return false;
+    const { changes } = await getDb().execute(
+      `UPDATE payments SET status = 'failed' WHERE reference = ? AND status = 'pending'`,
+      [reference.trim()]
+    );
+    return changes > 0;
+  },
+
+  async completePaymentAndExtendSubscription({
+    reference,
+    channel = '',
+    paystackId = '',
+    paidAt = null,
+  }) {
+    const cleanRef = String(reference || '').trim();
+    if (!cleanRef) return { ok: false, error: 'Missing payment reference.' };
+
+    return getDb().transaction(async (tx) => {
+      const payRow = await tx.queryOne(`SELECT * FROM payments WHERE reference = ?`, [cleanRef]);
+      if (!payRow) {
+        return { ok: false, error: 'Payment reference not found.' };
+      }
+
+      if (payRow.status === 'success') {
+        const teacherRow = await tx.queryOne(`SELECT * FROM teachers WHERE id = ?`, [
+          payRow.teacher_id,
+        ]);
+        return {
+          ok: true,
+          alreadyProcessed: true,
+          payment: mapPayment(payRow),
+          teacher: mapTeacher(teacherRow),
+        };
+      }
+
+      const teacherRow = await tx.queryOne(`SELECT * FROM teachers WHERE id = ?`, [
+        payRow.teacher_id,
+      ]);
+      if (!teacherRow) {
+        return { ok: false, error: 'Account not found for payment.' };
+      }
+
+      const nowMs = Date.now();
+      const existingSubMs = teacherRow.subscription_ends_at
+        ? Date.parse(teacherRow.subscription_ends_at)
+        : 0;
+      const existingTrialMs = teacherRow.trial_ends_at ? Date.parse(teacherRow.trial_ends_at) : 0;
+      const baseMs = Math.max(
+        nowMs,
+        Number.isFinite(existingSubMs) ? existingSubMs : 0,
+        Number.isFinite(existingTrialMs) ? existingTrialMs : 0
+      );
+      const periodDays = Math.max(1, Number(payRow.period_days) || 30);
+      const periodStartIso = new Date(baseMs).toISOString();
+      const periodEndIso = new Date(baseMs + periodDays * DAY_MS).toISOString();
+      const paidIso = paidAt || new Date(nowMs).toISOString();
+
+      const updateRes = await tx.execute(
+        `UPDATE payments
+         SET status = 'success',
+             channel = ?,
+             paystack_id = ?,
+             period_start = ?,
+             period_end = ?,
+             paid_at = ?
+         WHERE reference = ? AND status != 'success'`,
+        [
+          sanitizeText(channel || '', 40),
+          sanitizeText(String(paystackId || ''), 80),
+          periodStartIso,
+          periodEndIso,
+          paidIso,
+          cleanRef,
+        ]
+      );
+
+      if (updateRes.changes === 0) {
+        const refreshedPay = await tx.queryOne(`SELECT * FROM payments WHERE reference = ?`, [
+          cleanRef,
+        ]);
+        return {
+          ok: true,
+          alreadyProcessed: true,
+          payment: mapPayment(refreshedPay),
+          teacher: mapTeacher(teacherRow),
+        };
+      }
+
+      await tx.execute(
+        `UPDATE teachers
+         SET subscription_ends_at = ?, subscription_plan = ?
+         WHERE id = ?`,
+        [periodEndIso, payRow.plan_code, teacherRow.id]
+      );
+
+      const [updatedPay, updatedTeacher] = await Promise.all([
+        tx.queryOne(`SELECT * FROM payments WHERE reference = ?`, [cleanRef]),
+        tx.queryOne(`SELECT * FROM teachers WHERE id = ?`, [teacherRow.id]),
+      ]);
+
+      return {
+        ok: true,
+        alreadyProcessed: false,
+        payment: mapPayment(updatedPay),
+        teacher: mapTeacher(updatedTeacher),
+      };
+    });
+  },
+
+  async grantTeacherSubscriptionDays(teacherId, days = 30, planCode = 'complimentary') {
+    const safeDays = Math.min(3650, Math.max(1, Math.round(Number(days) || 30)));
+    return getDb().transaction(async (tx) => {
+      const teacherRow = await tx.queryOne(`SELECT * FROM teachers WHERE id = ?`, [teacherId]);
+      if (!teacherRow) return null;
+      const nowMs = Date.now();
+      const existingSubMs = teacherRow.subscription_ends_at
+        ? Date.parse(teacherRow.subscription_ends_at)
+        : 0;
+      const existingTrialMs = teacherRow.trial_ends_at ? Date.parse(teacherRow.trial_ends_at) : 0;
+      const baseMs = Math.max(
+        nowMs,
+        Number.isFinite(existingSubMs) ? existingSubMs : 0,
+        Number.isFinite(existingTrialMs) ? existingTrialMs : 0
+      );
+      const nextEndsIso = new Date(baseMs + safeDays * DAY_MS).toISOString();
+      await tx.execute(
+        `UPDATE teachers SET subscription_ends_at = ?, subscription_plan = ? WHERE id = ?`,
+        [nextEndsIso, sanitizeText(planCode, 40) || 'complimentary', teacherId]
+      );
+      const updated = await tx.queryOne(`SELECT * FROM teachers WHERE id = ?`, [teacherId]);
+      return mapTeacher(updated);
+    });
   },
 };

@@ -1,0 +1,363 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, RefreshCw } from 'lucide-react';
+import { api } from '../api';
+import { useFeedback } from './UiFeedback';
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function formatGhs(amount) {
+  const n = Number(amount) || 0;
+  return `GH₵ ${n.toLocaleString('en-GH', {
+    minimumFractionDigits: n % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function formatChannel(channel) {
+  const clean = String(channel || '').toLowerCase();
+  if (clean === 'mobile_money') return 'Mobile Money';
+  if (clean === 'card') return 'Card';
+  if (clean === 'bank') return 'Bank';
+  if (clean === 'ussd') return 'USSD';
+  return clean ? clean.replace(/_/g, ' ') : '—';
+}
+
+function formatPlanName(code) {
+  if (code === 'semester') return 'Semester Pass';
+  if (code === 'monthly') return 'Monthly Pass';
+  if (code === 'complimentary') return 'Complimentary';
+  return code || 'Subscription';
+}
+
+export default function BillingView({ teacher, locked = false, onTeacherUpdated, onGoToOverview }) {
+  const { toast } = useFeedback();
+  const [statusData, setStatusData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [verifyingRef, setVerifyingRef] = useState(false);
+  const [checkingOutPlan, setCheckingOutPlan] = useState('');
+  const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+  const verifiedOnceRef = useRef(false);
+
+  const loadBilling = useCallback(async () => {
+    try {
+      const res = await api.getBillingStatus();
+      setStatusData(res);
+      setError('');
+      return res;
+    } catch (err) {
+      setError(err.message || 'Could not load billing information.');
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadBilling();
+  }, [loadBilling]);
+
+  // Verify Paystack redirect callback (?reference=... or ?trxref=...)
+  useEffect(() => {
+    if (verifiedOnceRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const reference = params.get('reference') || params.get('trxref') || '';
+    if (!reference) return;
+
+    verifiedOnceRef.current = true;
+    window.history.replaceState({}, '', '/billing');
+
+    let active = true;
+    setVerifyingRef(true);
+    setError('');
+    setSuccessMsg('');
+
+    api
+      .verifyBillingPayment(reference)
+      .then(async (res) => {
+        if (!active) return;
+        if (res?.teacher && onTeacherUpdated) {
+          onTeacherUpdated(res.teacher);
+        }
+        const msg = res?.message || 'Payment confirmed. Your subscription is active.';
+        setSuccessMsg(msg);
+        toast(msg, 'success');
+        await loadBilling();
+      })
+      .catch((err) => {
+        if (!active) return;
+        const msg = err.message || 'Could not verify payment yet.';
+        setError(msg);
+        toast(msg, 'error');
+      })
+      .finally(() => {
+        if (active) setVerifyingRef(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadBilling, onTeacherUpdated, toast]);
+
+  async function handleCheckout(planCode) {
+    setError('');
+    setSuccessMsg('');
+    setCheckingOutPlan(planCode);
+    try {
+      const res = await api.startBillingCheckout(planCode);
+      if (res?.authorizationUrl) {
+        window.location.href = res.authorizationUrl;
+        return;
+      }
+      throw new Error('Could not open Paystack checkout.');
+    } catch (err) {
+      setError(err.message || 'Could not start checkout.');
+      toast(err.message || 'Could not start checkout.', 'error');
+      setCheckingOutPlan('');
+    }
+  }
+
+  const billing = statusData?.billing || teacher?.billing || null;
+  const plans = statusData?.plans || [];
+  const payments = statusData?.payments || [];
+  const paystackConfigured = Boolean(statusData?.paystackConfigured);
+  const paystackMode = statusData?.paystackMode || 'unconfigured';
+
+  const isExpired = billing?.status === 'expired' || locked;
+  const isTrialing = billing?.status === 'trialing';
+  const isActive = billing?.status === 'active';
+  const isOwner = billing?.status === 'owner';
+
+  const statusText = loading
+    ? '—'
+    : isOwner
+    ? 'Owner (Unlimited)'
+    : isActive
+    ? `${billing.planName} (${billing.daysRemaining}d left)`
+    : isTrialing
+    ? `Free Trial (${billing.daysRemaining}d left)`
+    : 'Expired';
+
+  const validUntilText = loading
+    ? '—'
+    : isOwner
+    ? 'No expiry'
+    : formatDate(billing?.accessEndsAt || billing?.trialEndsAt);
+
+  return (
+    <div>
+      <div className="page-header">
+        <h1 className="page-title">Billing</h1>
+        {onGoToOverview && billing?.hasAccess && successMsg && (
+          <button type="button" className="btn btn-primary btn-sm" onClick={onGoToOverview}>
+            Back to overview
+          </button>
+        )}
+      </div>
+
+      {isExpired && (
+        <div className="alert alert-error" role="alert" style={{ marginBottom: 16 }}>
+          Your 30-day free trial has ended. Choose a plan below to unlock your courses, sessions,
+          and reports.
+        </div>
+      )}
+
+      {verifyingRef && (
+        <div className="alert alert-info" role="status" style={{ marginBottom: 16 }}>
+          <RefreshCw size={15} className="spin" aria-hidden="true" />
+          <span>Confirming payment with Paystack...</span>
+        </div>
+      )}
+
+      {successMsg && (
+        <div className="alert billing-notice-ok" role="status" style={{ marginBottom: 16 }}>
+          {successMsg}
+        </div>
+      )}
+
+      {error && (
+        <div className="alert alert-error" role="alert" style={{ marginBottom: 16 }}>
+          {error}
+        </div>
+      )}
+
+      {/* Account Billing Summary */}
+      <div className="summary-strip" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 18 }}>
+        <div className="summary-cell">
+          <div className="summary-label">Account Status</div>
+          <div className="summary-value" style={{ fontSize: '1.05rem' }}>
+            {statusText}
+          </div>
+        </div>
+        <div className="summary-cell">
+          <div className="summary-label">{isExpired ? 'Expired On' : 'Valid Until'}</div>
+          <div className="summary-value tnum" style={{ fontSize: '1.05rem' }}>
+            {validUntilText}
+          </div>
+        </div>
+        <div className="summary-cell">
+          <div className="summary-label">Payment Gateway</div>
+          <div className="summary-value" style={{ fontSize: '1.05rem' }}>
+            {paystackMode === 'live'
+              ? 'Paystack (Live)'
+              : paystackMode === 'test'
+              ? 'Paystack (Test Mode)'
+              : 'Paystack (Not set)'}
+          </div>
+        </div>
+      </div>
+
+      {/* Plans Comparison */}
+      <section style={{ marginBottom: 18 }} aria-label="Subscription plans">
+        {loading ? (
+          <div className="panel" style={{ padding: 18 }}>
+            <span className="skeleton" style={{ height: 42, width: '100%' }} />
+          </div>
+        ) : (
+          <div className="billing-plans-two-col">
+            {plans.map((plan) => {
+              const busy = checkingOutPlan === plan.code;
+              const isSemester = plan.code === 'semester';
+              const isCurrentPlan = isActive && billing?.planCode === plan.code;
+              return (
+                <div
+                  key={plan.code}
+                  className={`panel billing-plan-box ${isSemester ? 'is-semester' : ''}`}
+                >
+                  <div className="billing-plan-box-head">
+                    <div className="billing-plan-box-title-row">
+                      <h2 className="billing-plan-box-title">{plan.name}</h2>
+                      {plan.savingsGhs > 0 && (
+                        <span className="billing-plan-save-text">
+                          Save {formatGhs(plan.savingsGhs)}
+                        </span>
+                      )}
+                    </div>
+                    <p className="billing-plan-box-summary">{plan.summary}</p>
+                  </div>
+
+                  <div className="billing-plan-box-price-row">
+                    <span className="billing-plan-box-price tnum">{formatGhs(plan.amountGhs)}</span>
+                    <span className="billing-plan-box-period">/ {plan.periodLabel}</span>
+                  </div>
+
+                  <div className="billing-plan-box-section-label">
+                    {plan.includesHeader || 'Includes'}
+                  </div>
+
+                  <ul className="billing-plan-box-list">
+                    {(plan.features || []).map((item) => (
+                      <li key={item}>
+                        <Check size={14} strokeWidth={2.2} className="billing-plan-box-check" aria-hidden="true" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="billing-plan-box-footer">
+                    {isOwner ? (
+                      <div className="billing-owner-note">Included with Owner account</div>
+                    ) : (
+                      <button
+                        type="button"
+                        className={`btn ${isSemester ? 'btn-primary' : 'btn-secondary'}`}
+                        style={{ width: '100%' }}
+                        disabled={!paystackConfigured || Boolean(checkingOutPlan) || verifyingRef}
+                        onClick={() => handleCheckout(plan.code)}
+                      >
+                        {busy
+                          ? 'Redirecting to Paystack...'
+                          : isCurrentPlan
+                          ? `Extend ${plan.name} (${formatGhs(plan.amountGhs)})`
+                          : `Pay ${formatGhs(plan.amountGhs)}`}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <p className="billing-footnote">
+          {!loading && !paystackConfigured
+            ? 'Paystack is not configured yet. Add PAYSTACK_SECRET_KEY in your environment variables to enable checkout.'
+            : 'Payments are processed in GHS via Paystack (MTN MoMo, Telecel Cash, AT Money, Visa, and Mastercard). Renewing early adds time to your current expiry date.'}
+        </p>
+      </section>
+
+      {/* Payment History Table */}
+      <div className="section-header">
+        <h2 className="section-heading">Payment history</h2>
+        <span className="tnum" style={{ fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
+          {payments.length} transaction{payments.length === 1 ? '' : 's'}
+        </span>
+      </div>
+      <section className="panel">
+        {loading ? (
+          <div style={{ padding: 18 }}>
+            <span className="skeleton" style={{ height: 34, width: '100%' }} />
+          </div>
+        ) : payments.length === 0 ? (
+          <div style={{ padding: '18px 20px', color: 'var(--ink-muted)', fontSize: '0.86rem' }}>
+            No payments yet.
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Plan</th>
+                  <th>Amount</th>
+                  <th>Method</th>
+                  <th>Status</th>
+                  <th>Reference</th>
+                </tr>
+              </thead>
+              <tbody>
+                {payments.map((p) => (
+                  <tr key={p.reference}>
+                    <td className="tnum">{formatDate(p.paidAt || p.createdAt)}</td>
+                    <td>{formatPlanName(p.planCode)}</td>
+                    <td className="tnum">{formatGhs(p.amountGhs)}</td>
+                    <td>{formatChannel(p.channel)}</td>
+                    <td>
+                      <span
+                        className={
+                          p.status === 'success'
+                            ? 'badge-present'
+                            : p.status === 'failed'
+                            ? 'billing-badge-failed'
+                            : 'badge-late'
+                        }
+                      >
+                        {p.status === 'success'
+                          ? 'Paid'
+                          : p.status === 'failed'
+                          ? 'Failed'
+                          : 'Pending'}
+                      </span>
+                    </td>
+                    <td className="mono" style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
+                      {p.reference}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

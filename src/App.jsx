@@ -10,6 +10,7 @@ import ProjectorView from './components/ProjectorView';
 import SessionDetail from './components/SessionDetail';
 import StudentCheckIn from './components/StudentCheckIn';
 import OwnerDashboard from './components/OwnerDashboard';
+import BillingView from './components/BillingView';
 import WelcomeOnboardingModal from './components/WelcomeOnboardingModal';
 import { PrivacyPolicyPage } from './components/PrivacyPolicyModal';
 
@@ -99,14 +100,31 @@ function AppContent() {
       .finally(() => setCheckingAuth(false));
   }, []);
 
+  const isSubscriptionLocked = Boolean(
+    teacher && !teacher.isOwner && teacher.billing && !teacher.billing.hasAccess
+  );
+
   const refreshWorkspace = useCallback(async () => {
     if (!teacher) return;
+    if (!teacher.isOwner && teacher.billing && !teacher.billing.hasAccess) {
+      setClasses([]);
+      setSessions([]);
+      return;
+    }
     setLoadingWorkspace(true);
     try {
       const [clsRes, sessRes] = await Promise.all([api.getClasses(), api.getSessions()]);
       setClasses(clsRes.classes);
       setSessions(sessRes.sessions);
-    } catch {
+    } catch (err) {
+      if (err?.status === 402 || err?.code === 'SUBSCRIPTION_REQUIRED') {
+        api
+          .me()
+          .then((res) => {
+            if (res?.teacher) setTeacher(res.teacher);
+          })
+          .catch(() => {});
+      }
     } finally {
       setLoadingWorkspace(false);
     }
@@ -144,6 +162,20 @@ function AppContent() {
       navigate('/');
     }
   }, [teacher, path, navigate]);
+
+  // Lock entire instructor dashboard to /billing once 1-month trial expires
+  useEffect(() => {
+    if (
+      isSubscriptionLocked &&
+      path !== '/billing' &&
+      path !== '/privacy' &&
+      path !== '/privacy-policy' &&
+      path !== '/checkin' &&
+      path !== '/scan'
+    ) {
+      navigate('/billing');
+    }
+  }, [isSubscriptionLocked, path, navigate]);
 
   useEffect(() => {
     if (!path.startsWith('/session/')) {
@@ -189,9 +221,9 @@ function AppContent() {
     );
   }
 
-  // Full-bleed Projector route: /session/:id/present
+  // Full-bleed Projector route: /session/:id/present (blocked when subscription is locked)
   const presentMatch = path.match(/^\/session\/([^/]+)\/present$/);
-  if (presentMatch) {
+  if (presentMatch && !isSubscriptionLocked) {
     const sessionId = presentMatch[1];
     return (
       <ProjectorView
@@ -208,11 +240,24 @@ function AppContent() {
     );
   }
 
-  const liveSessions = sessions.filter((s) => s.status === 'active' || s.status === 'paused');
-  const detailMatch = path.match(/^\/session\/([^/]+)$/);
+  const liveSessions = isSubscriptionLocked
+    ? []
+    : sessions.filter((s) => s.status === 'active' || s.status === 'paused');
+  const detailMatch = !isSubscriptionLocked ? path.match(/^\/session\/([^/]+)$/) : null;
 
   let pageContent = null;
-  if (detailMatch) {
+  if (isSubscriptionLocked || path === '/billing') {
+    pageContent = (
+      <BillingView
+        teacher={teacher}
+        locked={isSubscriptionLocked}
+        onTeacherUpdated={(updatedTeacher) => {
+          setTeacher(updatedTeacher);
+        }}
+        onGoToOverview={() => navigate('/')}
+      />
+    );
+  } else if (detailMatch) {
     const sessionId = detailMatch[1];
     pageContent = (
       <SessionDetail
@@ -252,8 +297,9 @@ function AppContent() {
 
   return (
     <AppShell
-      path={path}
+      path={isSubscriptionLocked ? '/billing' : path}
       teacher={teacher}
+      subscriptionLocked={isSubscriptionLocked}
       onNavigate={navigate}
       onLogout={() => {
         if (teacher?.isOwner) {
@@ -269,7 +315,7 @@ function AppContent() {
     >
       {pageContent}
       <WelcomeOnboardingModal
-        open={showWelcomeGuide}
+        open={showWelcomeGuide && !isSubscriptionLocked}
         teacherName={teacher?.name}
         onClose={() => setShowWelcomeGuide(false)}
       />
