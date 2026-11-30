@@ -47,6 +47,17 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const verifiedOnceRef = useRef(false);
+  const mountedRef = useRef(false);
+
+  // Tracks whether the component is currently mounted. Used instead of an
+  // effect-cleanup flag so the Paystack verification result still lands
+  // when React StrictMode runs effects twice in development.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadBilling = useCallback(async () => {
     try {
@@ -76,7 +87,6 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
     verifiedOnceRef.current = true;
     window.history.replaceState({}, '', '/billing');
 
-    let active = true;
     setVerifyingRef(true);
     setError('');
     setSuccessMsg('');
@@ -84,7 +94,7 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
     api
       .verifyBillingPayment(reference)
       .then(async (res) => {
-        if (!active) return;
+        if (!mountedRef.current) return;
         if (res?.teacher && onTeacherUpdated) {
           onTeacherUpdated(res.teacher);
         }
@@ -94,18 +104,14 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
         await loadBilling();
       })
       .catch((err) => {
-        if (!active) return;
+        if (!mountedRef.current) return;
         const msg = err.message || 'Could not verify payment yet.';
         setError(msg);
         toast(msg, 'error');
       })
       .finally(() => {
-        if (active) setVerifyingRef(false);
+        if (mountedRef.current) setVerifyingRef(false);
       });
-
-    return () => {
-      active = false;
-    };
   }, [loadBilling, onTeacherUpdated, toast]);
 
   async function handleCheckout(planCode) {
@@ -166,8 +172,7 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
 
       {isExpired && (
         <div className="alert alert-error" role="alert" style={{ marginBottom: 16 }}>
-          Your 30-day free trial has ended. Choose a plan below to unlock your courses, sessions,
-          and reports.
+          Your access has ended. Choose a plan below to unlock your courses, sessions, and reports.
         </div>
       )}
 
@@ -208,7 +213,7 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
           <div className="summary-label">Payment Gateway</div>
           <div className="summary-value" style={{ fontSize: '1.05rem' }}>
             {paystackMode === 'live'
-              ? 'Paystack (Live)'
+              ? 'Paystack'
               : paystackMode === 'test'
               ? 'Paystack (Test Mode)'
               : 'Paystack (Not set)'}
@@ -236,6 +241,9 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
                   <div className="billing-plan-box-head">
                     <div className="billing-plan-box-title-row">
                       <h2 className="billing-plan-box-title">{plan.name}</h2>
+                      {isSemester && (
+                        <span className="billing-plan-recommended">Recommended</span>
+                      )}
                       {plan.savingsGhs > 0 && (
                         <span className="billing-plan-save-text">
                           Save {formatGhs(plan.savingsGhs)}
