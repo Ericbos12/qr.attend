@@ -87,7 +87,7 @@ async function paystackRequest(endpoint, { method = 'GET', body = null } = {}) {
   const secretKey = getPaystackSecretKey();
   if (!isPaystackConfigured()) {
     const err = new Error(
-      'Paystack is not configured on the server yet. Add PAYSTACK_SECRET_KEY to your environment variables.'
+      'Online payments are temporarily unavailable. Please try again later or contact support.'
     );
     err.code = 'PAYSTACK_NOT_CONFIGURED';
     err.status = 503;

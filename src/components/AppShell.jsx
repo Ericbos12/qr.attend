@@ -14,6 +14,7 @@ import {
   LifeBuoy,
   Trash2,
   ShieldCheck,
+  FileText,
   Send,
   AlertTriangle,
   Activity,
@@ -25,6 +26,7 @@ import { evaluatePassword } from '../passwordPolicy';
 import { useFeedback } from './UiFeedback';
 import BrandLogo from './BrandLogo';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
+import TermsModal from './TermsModal';
 
 const NAV_ITEMS = [
   { path: '/', label: 'Overview', icon: LayoutGrid, match: (p) => p === '/', workspace: true },
@@ -83,8 +85,9 @@ export default function AppShell({
   const [deleteError, setDeleteError] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
 
-  // Privacy policy modal
+  // Legal modals
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
   const accountMenuRef = useRef(null);
 
   useEffect(() => {
@@ -99,6 +102,7 @@ export default function AppShell({
         setShowReportModal(false);
         setShowDeleteModal(false);
         setShowPrivacyModal(false);
+        setShowTermsModal(false);
         setAccountOpen(false);
         setMobileOpen(false);
       }
@@ -442,6 +446,17 @@ export default function AppShell({
                     <ShieldCheck size={15} strokeWidth={1.75} aria-hidden="true" />
                     <span>Privacy policy</span>
                   </button>
+                  <button
+                    type="button"
+                    className="account-dropdown-item"
+                    onClick={() => {
+                      setAccountOpen(false);
+                      setShowTermsModal(true);
+                    }}
+                  >
+                    <FileText size={15} strokeWidth={1.75} aria-hidden="true" />
+                    <span>Terms &amp; conditions</span>
+                  </button>
                   <div className="account-dropdown-divider" />
                   <button
                     type="button"
@@ -760,6 +775,7 @@ export default function AppShell({
       )}
 
       <PrivacyPolicyModal open={showPrivacyModal} onClose={() => setShowPrivacyModal(false)} />
+      <TermsModal open={showTermsModal} onClose={() => setShowTermsModal(false)} />
     </div>
   );
 }

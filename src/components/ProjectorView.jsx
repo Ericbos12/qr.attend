@@ -440,9 +440,19 @@ export default function ProjectorView({ sessionId, onBack, onOpenDetail }) {
             >
               <UserPlus size={13} /> Manual Entry
             </button>
-            <a className="btn btn-sm proj-btn" href={api.getExportCsvUrl(sessionId)} download>
+            <button
+              type="button"
+              className="btn btn-sm proj-btn"
+              onClick={async () => {
+                try {
+                  await api.downloadSessionCsv(sessionId);
+                } catch (err) {
+                  toast(err.message || 'Could not export CSV.', 'error');
+                }
+              }}
+            >
               <Download size={13} /> CSV
-            </a>
+            </button>
           </div>
 
           {showManualAdd && (

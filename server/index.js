@@ -536,6 +536,16 @@ const requireTeacher = createRequireTeacher({ allowQueryToken: false });
 const requireTeacherQueryAllowed = createRequireTeacher({ allowQueryToken: true });
 
 // Subscription / 1-month free trial enforcement middleware
+function hasSemesterFeatures(billing) {
+  if (!billing?.hasAccess) return false;
+  return (
+    billing.status === 'owner' ||
+    billing.status === 'trialing' ||
+    billing.planCode === 'semester' ||
+    billing.planCode === 'complimentary'
+  );
+}
+
 function requireActiveSubscription(req, res, next) {
   const teacher = req.teacher;
   if (!teacher) {
@@ -550,7 +560,24 @@ function requireActiveSubscription(req, res, next) {
       billing,
     });
   }
+  req.billing = billing;
   next();
+}
+
+function requireSemesterPlan(featureLabel = 'This feature') {
+  return (req, res, next) => {
+    const billing =
+      req.billing ||
+      computeTeacherBilling(req.teacher, { isOwner: isOwnerEmail(req.teacher?.email) });
+    if (!hasSemesterFeatures(billing)) {
+      return res.status(403).json({
+        error: `${featureLabel} requires the Semester Pass. Upgrade in Billing to unlock it.`,
+        code: 'SEMESTER_PLAN_REQUIRED',
+        billing,
+      });
+    }
+    next();
+  };
 }
 
 function setOwnerSecurityHeaders(res) {
@@ -1479,8 +1506,7 @@ app.post(
     }
     if (!isPaystackConfigured()) {
       return res.status(503).json({
-        error:
-          'Paystack is not configured on this server yet. Add PAYSTACK_SECRET_KEY to your environment variables.',
+        error: 'Online payments are temporarily unavailable. Please try again later or contact support.',
         code: 'PAYSTACK_NOT_CONFIGURED',
       });
     }
@@ -1721,6 +1747,12 @@ app.post(
     if (!cls || cls.teacherId !== req.teacher.id) {
       return res.status(404).json({ error: 'Course not found.' });
     }
+    if (geoLock && !hasSemesterFeatures(req.billing)) {
+      return res.status(403).json({
+        error: 'Classroom GPS geofencing requires the Semester Pass. Upgrade in Billing to unlock it.',
+        code: 'SEMESTER_PLAN_REQUIRED',
+      });
+    }
     const session = await store.createSession({
       teacherId: req.teacher.id,
       classId,
@@ -1926,7 +1958,7 @@ app.delete(
 // Export CSV for a single session
 app.get(
   '/api/sessions/:id/export.csv',
-  requireTeacherQueryAllowed,
+  requireTeacher,
   requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const session = await store.getSessionById(req.params.id);
@@ -1976,6 +2008,7 @@ app.get(
   '/api/reports/summary',
   requireTeacher,
   requireActiveSubscription,
+  requireSemesterPlan('Attendance reports'),
   asyncHandler(async (req, res) => {
     const { classId = null, from = null, to = null } = req.query;
     const report = await store.getAttendanceReport(req.teacher.id, {
@@ -1993,8 +2026,9 @@ app.get(
 
 app.get(
   '/api/reports/summary.csv',
-  requireTeacherQueryAllowed,
+  requireTeacher,
   requireActiveSubscription,
+  requireSemesterPlan('Bulk report CSV exports'),
   asyncHandler(async (req, res) => {
     const { classId = null, from = null, to = null, tz = '' } = req.query;
     const report = await store.getAttendanceReport(req.teacher.id, {
@@ -2039,8 +2073,9 @@ app.get(
 
 app.get(
   '/api/reports/records.csv',
-  requireTeacherQueryAllowed,
+  requireTeacher,
   requireActiveSubscription,
+  requireSemesterPlan('Bulk register CSV exports'),
   asyncHandler(async (req, res) => {
     const { classId = null, from = null, to = null, tz = '' } = req.query;
     const report = await store.getAttendanceReport(req.teacher.id, {

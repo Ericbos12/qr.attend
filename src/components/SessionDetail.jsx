@@ -202,9 +202,20 @@ export default function SessionDetail({ sessionId, onBack, onOpenProjector, onSe
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => window.print()}>
             <Printer size={14} /> Print
           </button>
-          <a className="btn btn-secondary btn-sm" href={api.getExportCsvUrl(sessionId)} download>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={async () => {
+              try {
+                await api.downloadSessionCsv(sessionId);
+              } catch (err) {
+                setError(err.message);
+                toast(err.message, 'error');
+              }
+            }}
+          >
             <Download size={14} /> Export CSV
-          </a>
+          </button>
         </div>
       </div>
 

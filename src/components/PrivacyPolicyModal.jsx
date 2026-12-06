@@ -6,11 +6,12 @@ import BrandLogo from './BrandLogo';
 function PrivacyPolicyBody() {
   return (
     <div className="privacy-content">
-      <p className="privacy-updated">Effective: November 2026 · Service Operator: AttendQR</p>
+      <p className="privacy-updated">Effective: December 2026 · Service Operator: AttendQR</p>
 
       <p>
         AttendQR is a classroom attendance register operated to help instructors verify live in-class
-        attendance with minimal personal data. We collect only what is strictly necessary to run the service.
+        attendance with minimal personal data. We collect only what is strictly necessary to run the
+        service and process paid passes.
       </p>
 
       <h3>1. Only Necessary Data Collected</h3>
@@ -24,6 +25,15 @@ function PrivacyPolicyBody() {
           <strong>Course &amp; attendance records:</strong> Course code, course title, lecture room,
           session timestamps, and student check-in entries (Student ID, full name, timestamp, and
           Present/Late status).
+        </li>
+        <li>
+          <strong>Billing &amp; payment metadata:</strong> When you purchase a Monthly or Semester Pass,
+          we store only minimal transaction metadata needed to activate your pass and display your payment
+          history — payment reference, selected plan, amount and currency (GHS), payment status, channel
+          (e.g., Mobile Money or Card), Paystack transaction ID, and coverage dates.{' '}
+          <strong>
+            AttendQR never collects, sees, or stores full card numbers, CVV codes, or Mobile Money PINs.
+          </strong>
         </li>
         <li>
           <strong>Anti-fraud signals (minimized):</strong> A random device identifier prevents duplicate
@@ -50,25 +60,43 @@ function PrivacyPolicyBody() {
           check-in submission.
         </li>
         <li>
+          <strong>Contract performance &amp; billing:</strong> Processing pass purchases, extending access
+          windows, verifying payment confirmations, and providing billing receipts and support.
+        </li>
+        <li>
           <strong>Educational administration &amp; integrity:</strong> Recording accurate class
           attendance and preventing fraudulent proxy check-ins.
         </li>
       </ul>
 
-      <h3>3. Third-Party Services</h3>
+      <h3>3. Third-Party Services &amp; Payment Processing</h3>
       <p>
         AttendQR contains <strong>no advertising trackers or third-party social embeds</strong>.
-        External services are limited strictly to Google Sign-In (only when you click Continue with Google),
-        Google Fonts, cookieless privacy-friendly page-view counts (Vercel Web Analytics, with query tokens
-        stripped and no cookies stored), and transactional email delivery for verification/reset codes and
-        support reports.
+        External services are limited strictly to:
       </p>
+      <ul>
+        <li>
+          <strong>Paystack (Payments):</strong> Online checkouts (MTN MoMo, Telecel Cash, AT Money, Visa,
+          Mastercard, bank, and USSD) are processed directly by <strong>Paystack</strong> on its PCI-DSS
+          compliant checkout pages. We transmit only your account email, plan amount, currency, and
+          payment reference to initiate and verify transactions. Payment credentials are handled solely by
+          Paystack under Paystack&apos;s Privacy Policy.
+        </li>
+        <li>
+          <strong>Authentication, hosting &amp; delivery:</strong> Google Sign-In (only when you click
+          Continue with Google), Google Fonts, cookieless privacy-friendly page-view counts (Vercel Web
+          Analytics, with query tokens stripped and no cookies stored), and transactional email delivery
+          for verification/reset codes and support reports.
+        </li>
+      </ul>
 
       <h3>4. Your Rights &amp; Data Control</h3>
       <p>
         You have the right to access, correct, export (CSV), or permanently delete your data at any time.
         Instructors can edit or delete any course, session, or student entry directly, and can permanently
-        delete their entire account and all associated attendance records from the Account menu.
+        delete their entire account and all associated courses, attendance records, and in-app payment
+        history from the Account menu. Please note that Paystack may retain payment transaction records
+        independently as required by applicable financial and anti-fraud regulations.
       </p>
 
       <h3>5. Service Operator &amp; Contact</h3>

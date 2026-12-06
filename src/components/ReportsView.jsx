@@ -73,20 +73,34 @@ export default function ReportsView({ classes = [] }) {
         <h1 className="page-title">Attendance reports</h1>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <a
+          <button
+            type="button"
             className="btn btn-secondary btn-sm"
-            href={api.getReportSummaryCsvUrl(filters)}
-            download
+            onClick={async () => {
+              try {
+                setError('');
+                await api.downloadReportSummaryCsv(filters);
+              } catch (err) {
+                setError(err.message);
+              }
+            }}
           >
             <Download size={15} strokeWidth={1.75} /> Summary CSV
-          </a>
-          <a
+          </button>
+          <button
+            type="button"
             className="btn btn-primary btn-sm"
-            href={api.getReportRecordsCsvUrl(filters)}
-            download
+            onClick={async () => {
+              try {
+                setError('');
+                await api.downloadReportRecordsCsv(filters);
+              } catch (err) {
+                setError(err.message);
+              }
+            }}
           >
             <FileSpreadsheet size={15} strokeWidth={1.75} /> Export full register
-          </a>
+          </button>
         </div>
       </div>
 

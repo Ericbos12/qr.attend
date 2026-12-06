@@ -114,6 +114,44 @@ async function request(path, options = {}) {
   return data;
 }
 
+async function downloadCsv(path, fallbackFilename = 'export.csv') {
+  const token = getAuthToken();
+  const headers = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(path, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers,
+  });
+
+  if (!res.ok) {
+    const contentType = res.headers.get('content-type') || '';
+    const data = contentType.includes('application/json') ? await res.json().catch(() => null) : null;
+    const err = new Error(data?.error || `Download failed (${res.status})`);
+    err.status = res.status;
+    err.code = data?.code;
+    err.data = data;
+    throw err;
+  }
+
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match ? match[1] : fallbackFilename;
+
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export const api = {
   // Teacher Administrator Auth & Password Management
   getAuthProviders: () => request('/api/auth/providers', { public: true }),
@@ -226,18 +264,27 @@ export const api = {
     }),
   removeRecord: (sessionId, recordId) =>
     request(`/api/sessions/${sessionId}/records/${recordId}`, { method: 'DELETE' }),
-  getExportCsvUrl: (sessionId) =>
-    `/api/sessions/${sessionId}/export.csv${buildQuery({ auth: getAuthToken(), tz: getBrowserTimeZone() })}`,
+  downloadSessionCsv: (sessionId) =>
+    downloadCsv(
+      `/api/sessions/${encodeURIComponent(sessionId)}/export.csv${buildQuery({ tz: getBrowserTimeZone() })}`,
+      'attendance.csv'
+    ),
   getStreamUrl: (sessionId) =>
     `/api/sessions/${sessionId}/stream?auth=${encodeURIComponent(getAuthToken())}`,
 
   // Reports & Bulk Export
   getReportSummary: (filters = {}) =>
     request(`/api/reports/summary${buildQuery(filters)}`),
-  getReportSummaryCsvUrl: (filters = {}) =>
-    `/api/reports/summary.csv${buildQuery({ ...filters, auth: getAuthToken(), tz: getBrowserTimeZone() })}`,
-  getReportRecordsCsvUrl: (filters = {}) =>
-    `/api/reports/records.csv${buildQuery({ ...filters, auth: getAuthToken(), tz: getBrowserTimeZone() })}`,
+  downloadReportSummaryCsv: (filters = {}) =>
+    downloadCsv(
+      `/api/reports/summary.csv${buildQuery({ ...filters, tz: getBrowserTimeZone() })}`,
+      'attendance_summary.csv'
+    ),
+  downloadReportRecordsCsv: (filters = {}) =>
+    downloadCsv(
+      `/api/reports/records.csv${buildQuery({ ...filters, tz: getBrowserTimeZone() })}`,
+      'attendance_register_bulk.csv'
+    ),
 
   // Public Student QR Claim + Check-In
   claimQrScan: (payload) =>

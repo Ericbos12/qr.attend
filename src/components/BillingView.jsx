@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import { useFeedback } from './UiFeedback';
+import PrivacyPolicyModal from './PrivacyPolicyModal';
+import TermsModal from './TermsModal';
 
 function formatDate(iso) {
   if (!iso) return '—';
@@ -46,6 +48,8 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
   const [checkingOutPlan, setCheckingOutPlan] = useState('');
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [showTerms, setShowTerms] = useState(false);
+  const [showPrivacy, setShowPrivacy] = useState(false);
   const verifiedOnceRef = useRef(false);
   const mountedRef = useRef(false);
 
@@ -298,8 +302,25 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
 
         <p className="billing-footnote">
           {!loading && !paystackConfigured
-            ? 'Paystack is not configured yet. Add PAYSTACK_SECRET_KEY in your environment variables to enable checkout.'
-            : 'Payments are processed in GHS via Paystack (MTN MoMo, Telecel Cash, AT Money, Visa, and Mastercard). Renewing early adds time to your current expiry date.'}
+            ? 'Online checkout is temporarily unavailable. Please try again later or contact support.'
+            : 'Payments are processed in GHS via Paystack (MTN MoMo, Telecel Cash, AT Money, Visa, and Mastercard). Passes do not auto-renew, and renewing early adds time to your current expiry date.'}{' '}
+          By paying, you agree to our{' '}
+          <button
+            type="button"
+            className="auth-inline-policy-link"
+            onClick={() => setShowTerms(true)}
+          >
+            Terms &amp; Conditions
+          </button>{' '}
+          and{' '}
+          <button
+            type="button"
+            className="auth-inline-policy-link"
+            onClick={() => setShowPrivacy(true)}
+          >
+            Privacy Policy
+          </button>
+          .
         </p>
       </section>
 
@@ -366,6 +387,9 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
           </div>
         )}
       </section>
+
+      <TermsModal open={showTerms} onClose={() => setShowTerms(false)} />
+      <PrivacyPolicyModal open={showPrivacy} onClose={() => setShowPrivacy(false)} />
     </div>
   );
 }

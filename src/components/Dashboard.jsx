@@ -725,9 +725,20 @@ export default function Dashboard({
             </button>
           ) : (
             sessions.length > 0 && (
-              <a className="btn btn-secondary btn-sm" href={api.getReportRecordsCsvUrl()} download>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={async () => {
+                  try {
+                    await api.downloadReportRecordsCsv();
+                  } catch (err) {
+                    setError(err.message);
+                    toast(err.message, 'error');
+                  }
+                }}
+              >
                 <Download size={15} strokeWidth={1.75} /> Export all CSV
-              </a>
+              </button>
             )
           )}
         </div>
@@ -987,14 +998,21 @@ export default function Dashboard({
                             >
                               <Eye size={14} strokeWidth={1.75} aria-hidden="true" /> View register
                             </button>
-                            <a
+                            <button
+                              type="button"
                               className="btn btn-secondary btn-sm"
-                              href={api.getExportCsvUrl(sess.id)}
-                              download
+                              onClick={async () => {
+                                try {
+                                  await api.downloadSessionCsv(sess.id);
+                                } catch (err) {
+                                  setError(err.message);
+                                  toast(err.message, 'error');
+                                }
+                              }}
                               aria-label={`Download CSV attendance sheet for ${sess.title}`}
                             >
                               <Download size={14} strokeWidth={1.75} aria-hidden="true" /> Download CSV
-                            </a>
+                            </button>
                             <button
                               type="button"
                               className="btn btn-ghost icon-btn"

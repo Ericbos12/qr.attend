@@ -13,6 +13,7 @@ import OwnerDashboard from './components/OwnerDashboard';
 import BillingView from './components/BillingView';
 import WelcomeOnboardingModal from './components/WelcomeOnboardingModal';
 import { PrivacyPolicyPage } from './components/PrivacyPolicyModal';
+import { TermsPage } from './components/TermsModal';
 
 function getCurrentPath() {
   return window.location.pathname;
@@ -170,6 +171,8 @@ function AppContent() {
       path !== '/billing' &&
       path !== '/privacy' &&
       path !== '/privacy-policy' &&
+      path !== '/terms' &&
+      path !== '/terms-and-conditions' &&
       path !== '/checkin' &&
       path !== '/scan'
     ) {
@@ -183,9 +186,12 @@ function AppContent() {
     }
   }, [path]);
 
-  // Public privacy policy page (required for Google OAuth Branding / Production)
+  // Public legal pages (required for Google OAuth Branding & Paystack compliance)
   if (path === '/privacy' || path === '/privacy-policy') {
     return <PrivacyPolicyPage onGoHome={() => navigate('/')} />;
+  }
+  if (path === '/terms' || path === '/terms-and-conditions') {
+    return <TermsPage onGoHome={() => navigate('/')} />;
   }
 
   // Public student QR check-in route (QR code scan required)

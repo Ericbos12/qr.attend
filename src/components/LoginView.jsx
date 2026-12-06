@@ -16,6 +16,7 @@ import { api, setAuthToken } from '../api';
 import { evaluatePassword } from '../passwordPolicy';
 import BrandLogo from './BrandLogo';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
+import TermsModal from './TermsModal';
 
 const LANGUAGES = [
   { code: 'en', badge: 'EN', label: 'English' },
@@ -75,7 +76,9 @@ const COPY = {
     passwordPlaceholderLogin: 'Enter your password',
     passwordPlaceholderReset: '10+ chars, mixed case & symbol',
     emailPlaceholderLogin: 'Enter your email',
-    consentPrefix: 'By signing up, you agree to AttendQR processing your account details under our ',
+    consentPrefix: 'By signing up, you agree to our ',
+    termsOfService: 'Terms & Conditions',
+    consentAnd: ' and ',
     privacyPolicy: 'Privacy Policy',
     consentSuffix:
       '. We never run ads or third-party trackers, and you can export or delete your data anytime.',
@@ -163,7 +166,9 @@ const COPY = {
     passwordPlaceholderLogin: 'Entrez votre mot de passe',
     passwordPlaceholderReset: '10+ caractères, majuscule et symbole',
     emailPlaceholderLogin: 'Entrez votre e-mail',
-    consentPrefix: 'En vous inscrivant, vous acceptez le traitement de votre compte selon notre ',
+    consentPrefix: 'En vous inscrivant, vous acceptez nos ',
+    termsOfService: 'Conditions générales',
+    consentAnd: ' et notre ',
     privacyPolicy: 'Politique de confidentialité',
     consentSuffix:
       '. Aucune publicité ni traceur tiers, et vous pouvez exporter ou supprimer vos données à tout moment.',
@@ -251,7 +256,9 @@ const COPY = {
     passwordPlaceholderLogin: 'Ingresa tu contraseña',
     passwordPlaceholderReset: '10+ caracteres, mayúsculas y símbolo',
     emailPlaceholderLogin: 'Ingresa tu correo electrónico',
-    consentPrefix: 'Al registrarte, aceptas que AttendQR procese tu cuenta según nuestra ',
+    consentPrefix: 'Al registrarte, aceptas nuestros ',
+    termsOfService: 'Términos y Condiciones',
+    consentAnd: ' y nuestra ',
     privacyPolicy: 'Política de Privacidad',
     consentSuffix:
       '. Sin anuncios ni rastreadores, y puedes exportar o eliminar tus datos en cualquier momento.',
@@ -498,6 +505,7 @@ export default function LoginView({
   const [googleEnabled, setGoogleEnabled] = useState(null);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);
 
   const t = COPY[lang] || COPY.en;
   const activeLang = LANGUAGES.find((l) => l.code === lang) || LANGUAGES[0];
@@ -604,7 +612,7 @@ export default function LoginView({
         return;
       }
       if (!consentAccepted) {
-        setError('Please check the consent box to agree to the Privacy Policy.');
+        setError('Please check the consent box to agree to the Terms & Conditions and Privacy Policy.');
         return;
       }
     }
@@ -1076,6 +1084,14 @@ export default function LoginView({
                         <button
                           type="button"
                           className="auth-inline-policy-link"
+                          onClick={() => setShowTerms(true)}
+                        >
+                          {t.termsOfService}
+                        </button>
+                        {t.consentAnd}
+                        <button
+                          type="button"
+                          className="auth-inline-policy-link"
                           onClick={() => setShowPrivacy(true)}
                         >
                           {t.privacyPolicy}
@@ -1218,6 +1234,9 @@ export default function LoginView({
           <footer className="auth-wati-footer" style={{ marginTop: 28 }}>
             <a href="/privacy" className="auth-footer-link">
               {t.privacyPolicy}
+            </a>
+            <a href="/terms" className="auth-footer-link">
+              {t.termsOfService}
             </a>
             <span className="auth-footer-copy">{t.copyright}</span>
           </footer>
@@ -1556,6 +1575,9 @@ export default function LoginView({
               <a href="/privacy" className="auth-footer-link">
                 {t.privacyPolicy}
               </a>
+              <a href="/terms" className="auth-footer-link">
+                {t.termsOfService}
+              </a>
               <span className="auth-footer-copy">{t.copyright}</span>
             </footer>
           </div>
@@ -1563,6 +1585,7 @@ export default function LoginView({
       </main>
 
       <PrivacyPolicyModal open={showPrivacy} onClose={() => setShowPrivacy(false)} />
+      <TermsModal open={showTerms} onClose={() => setShowTerms(false)} />
     </div>
   );
 }
