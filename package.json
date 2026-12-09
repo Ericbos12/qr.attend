@@ -19,6 +19,8 @@
     "@vercel/analytics": "^2.0.1",
     "@vercel/functions": "^3.11.4",
     "express": "^4.21.2",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lucide-react": "^0.468.0",
     "nodemailer": "^10.6.1",
     "pg": "^8.18.0",

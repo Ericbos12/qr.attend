@@ -7,14 +7,17 @@ import {
   Square,
   UserPlus,
   Download,
+  FileDown,
+  Loader2,
   Maximize2,
   Minimize2,
 } from 'lucide-react';
 import { api } from '../api';
+import { exportSessionPdf } from '../pdfExport';
 import { useFeedback } from './UiFeedback';
 import BrandLogo from './BrandLogo';
 
-export default function ProjectorView({ sessionId, onBack, onOpenDetail }) {
+export default function ProjectorView({ sessionId, teacher = null, onBack, onOpenDetail }) {
   const { toast, confirm } = useFeedback();
   const [session, setSession] = useState(null);
   const [records, setRecords] = useState([]);
@@ -24,6 +27,7 @@ export default function ProjectorView({ sessionId, onBack, onOpenDetail }) {
   const [remainingSec, setRemainingSec] = useState(8);
   const [progressPct, setProgressPct] = useState(100);
   const [loading, setLoading] = useState(true);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [error, setError] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [latestId, setLatestId] = useState('');
@@ -439,6 +443,26 @@ export default function ProjectorView({ sessionId, onBack, onOpenDetail }) {
               onClick={() => setShowManualAdd((v) => !v)}
             >
               <UserPlus size={13} /> Manual Entry
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm proj-btn"
+              disabled={exportingPdf}
+              title="Save official PDF attendance register"
+              onClick={async () => {
+                if (!session || exportingPdf) return;
+                setExportingPdf(true);
+                try {
+                  await exportSessionPdf({ session, records, teacher });
+                  toast('Attendance PDF saved', 'success');
+                } catch (err) {
+                  toast(err.message || 'Could not generate PDF.', 'error');
+                } finally {
+                  setExportingPdf(false);
+                }
+              }}
+            >
+              {exportingPdf ? <Loader2 size={13} className="spin" /> : <FileDown size={13} />} PDF
             </button>
             <button
               type="button"

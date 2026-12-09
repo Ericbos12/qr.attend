@@ -5,6 +5,7 @@ import {
   Plus,
   Play,
   Download,
+  FileDown,
   Trash2,
   Eye,
   X,
@@ -16,6 +17,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { api } from '../api';
+import { exportSessionPdf } from '../pdfExport';
 import { useFeedback } from './UiFeedback';
 
 export default function Dashboard({
@@ -44,6 +46,7 @@ export default function Dashboard({
   // Filters
   const [sessionSearch, setSessionSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [exportingPdfId, setExportingPdfId] = useState('');
 
   // Create / Edit course modal
   const [showCourseModal, setShowCourseModal] = useState(false);
@@ -1015,6 +1018,37 @@ export default function Dashboard({
                               aria-label={`View attendance register for ${sess.title}`}
                             >
                               <Eye size={14} strokeWidth={1.75} aria-hidden="true" /> View register
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={exportingPdfId === sess.id}
+                              onClick={async () => {
+                                if (exportingPdfId) return;
+                                setExportingPdfId(sess.id);
+                                try {
+                                  const data = await api.getSession(sess.id);
+                                  await exportSessionPdf({
+                                    session: data.session,
+                                    records: data.records,
+                                    teacher,
+                                  });
+                                  toast('Attendance PDF saved', 'success');
+                                } catch (err) {
+                                  setError(err.message || 'Could not generate PDF.');
+                                  toast(err.message || 'Could not generate PDF.', 'error');
+                                } finally {
+                                  setExportingPdfId('');
+                                }
+                              }}
+                              aria-label={`Save PDF attendance sheet for ${sess.title}`}
+                            >
+                              {exportingPdfId === sess.id ? (
+                                <Loader2 size={14} strokeWidth={1.75} className="spin" aria-hidden="true" />
+                              ) : (
+                                <FileDown size={14} strokeWidth={1.75} aria-hidden="true" />
+                              )}
+                              {exportingPdfId === sess.id ? 'Saving...' : 'PDF'}
                             </button>
                             <button
                               type="button"

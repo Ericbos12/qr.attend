@@ -8,17 +8,21 @@ import {
   UserPlus,
   Play,
   Printer,
+  FileDown,
+  Loader2,
   X,
 } from 'lucide-react';
 import { api } from '../api';
+import { exportSessionPdf } from '../pdfExport';
 import { useFeedback } from './UiFeedback';
 
-export default function SessionDetail({ sessionId, onBack, onOpenProjector, onSessionLoaded }) {
+export default function SessionDetail({ sessionId, teacher = null, onBack, onOpenProjector, onSessionLoaded }) {
   const { toast, confirm } = useFeedback();
   const [session, setSession] = useState(null);
   const [records, setRecords] = useState([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [error, setError] = useState('');
   const [realtimeMode, setRealtimeMode] = useState(null);
 
@@ -201,6 +205,27 @@ export default function SessionDetail({ sessionId, onBack, onOpenProjector, onSe
           )}
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => window.print()}>
             <Printer size={14} /> Print
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={!session || exportingPdf}
+            onClick={async () => {
+              if (!session || exportingPdf) return;
+              setExportingPdf(true);
+              try {
+                await exportSessionPdf({ session, records, teacher });
+                toast('Attendance PDF saved', 'success');
+              } catch (err) {
+                setError(err.message || 'Could not generate PDF.');
+                toast(err.message || 'Could not generate PDF.', 'error');
+              } finally {
+                setExportingPdf(false);
+              }
+            }}
+          >
+            {exportingPdf ? <Loader2 size={14} className="spin" /> : <FileDown size={14} />}
+            {exportingPdf ? 'Saving PDF...' : 'Save PDF'}
           </button>
           <button
             type="button"

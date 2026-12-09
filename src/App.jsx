@@ -234,6 +234,7 @@ function AppContent() {
     return (
       <ProjectorView
         sessionId={sessionId}
+        teacher={teacher}
         onBack={() => {
           refreshWorkspace();
           navigate('/');
@@ -268,6 +269,7 @@ function AppContent() {
     pageContent = (
       <SessionDetail
         sessionId={sessionId}
+        teacher={teacher}
         onBack={() => navigate('/sessions')}
         onOpenProjector={(id) => navigate(`/session/${id}/present`)}
         onSessionLoaded={(sess) =>

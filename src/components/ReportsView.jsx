@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Search, FileSpreadsheet, RotateCcw, Lock, CreditCard } from 'lucide-react';
+import { Download, Search, FileSpreadsheet, RotateCcw, Lock, CreditCard, FileDown, Loader2 } from 'lucide-react';
 import { api } from '../api';
+import { exportReportPdf } from '../pdfExport';
+import { useFeedback } from './UiFeedback';
 
 export default function ReportsView({ classes = [], teacher = null, onNavigate }) {
+  const { toast } = useFeedback();
   const hasSemesterAccess =
     !teacher?.billing || teacher.billing.hasSemesterFeatures !== false;
   const [planLocked, setPlanLocked] = useState(!hasSemesterAccess);
@@ -13,6 +16,7 @@ export default function ReportsView({ classes = [], teacher = null, onNavigate }
 
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(hasSemesterAccess);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -130,6 +134,32 @@ export default function ReportsView({ classes = [], teacher = null, onNavigate }
         <h1 className="page-title">Attendance reports</h1>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={loading || !report || exportingPdf}
+            onClick={async () => {
+              if (!report || exportingPdf) return;
+              setExportingPdf(true);
+              try {
+                setError('');
+                await exportReportPdf({ report, filters, classes, teacher });
+                toast('Attendance report PDF saved', 'success');
+              } catch (err) {
+                setError(err.message || 'Could not generate PDF report.');
+                toast(err.message || 'Could not generate PDF report.', 'error');
+              } finally {
+                setExportingPdf(false);
+              }
+            }}
+          >
+            {exportingPdf ? (
+              <Loader2 size={15} strokeWidth={1.75} className="spin" />
+            ) : (
+              <FileDown size={15} strokeWidth={1.75} />
+            )}
+            {exportingPdf ? 'Saving PDF...' : 'Save PDF'}
+          </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm"

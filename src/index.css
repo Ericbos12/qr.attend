@@ -3681,9 +3681,16 @@ tbody tr:hover td {
 @media print {
   .workspace-sidebar,
   .workspace-topbar,
+  .workspace-bg-stage,
   .cookie-banner,
+  .toast-stack,
   .no-print {
     display: none !important;
+  }
+  .workspace-shell,
+  .workspace-main {
+    display: block;
+    background: #ffffff !important;
   }
   .app-content {
     padding: 0;
@@ -3691,6 +3698,10 @@ tbody tr:hover td {
   }
   .panel {
     box-shadow: none;
+    border-color: #cbd5e1;
+  }
+  tr {
+    break-inside: avoid;
   }
 }
 

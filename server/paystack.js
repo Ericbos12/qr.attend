@@ -47,7 +47,7 @@ export function getBillingPlans() {
         'One-device-per-session lock to stop duplicate check-ins',
         'Live projector view with automatic Present & Late tracking',
         'Manual student check-in and attendance record editing',
-        'Single-session CSV attendance export',
+        'Single-session CSV & PDF attendance export',
       ],
     },
     {
@@ -66,7 +66,7 @@ export function getBillingPlans() {
         '5 full months of uninterrupted coverage in one payment',
         'Classroom GPS geofencing to verify in-room presence',
         'Cross-session Attendance Reports & student rate analytics',
-        'Bulk semester CSV exports (student summary & full register)',
+        'Bulk semester CSV & official PDF summary reports',
         'Priority support for course and session issues',
       ],
     },
