@@ -17,7 +17,6 @@ if (
 }
 
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7;
-const CLAIM_TICKET_TTL_MS = 90 * 1000;
 const PREVIOUS_SLICE_GRACE_MS = 2500;
 
 const PASSWORD_KEY_LENGTH = 64;
@@ -84,13 +83,7 @@ export function validateStrongPassword(password, email = '') {
 }
 
 // ============================================================
-// 2. IN-MEMORY CLAIM TICKET STORAGE
-// ============================================================
-
-const claimTickets = new Map();
-
-// ============================================================
-// 2B. INPUT SANITIZATION & CONSTANT-TIME HELPERS
+// 2. INPUT SANITIZATION & CONSTANT-TIME HELPERS
 // ============================================================
 
 export function sanitizeText(value, maxLength = 200) {
@@ -503,158 +496,4 @@ export function validateSessionToken(
     valid: false,
     reason: 'EXPIRED_OR_INVALID_TOKEN',
   };
-}
-
-// ============================================================
-// 10. CLAIM TICKET CREATION
-// ============================================================
-
-export function createClaimTicket({
-  sessionId,
-  deviceCookieId,
-  deviceId,
-}) {
-  if (
-    typeof sessionId !== 'string' ||
-    !sessionId ||
-    typeof deviceCookieId !== 'string' ||
-    !deviceCookieId
-  ) {
-    throw new Error('Invalid claim ticket configuration.');
-  }
-
-  cleanupExpiredTickets();
-
-  const ticketId = `tkt_${crypto
-    .randomBytes(16)
-    .toString('base64url')}`;
-
-  const now = Date.now();
-
-  const ticket = {
-    ticketId,
-    sessionId,
-    deviceCookieId,
-    deviceId:
-      typeof deviceId === 'string' ? deviceId : '',
-    createdAt: now,
-    expiresAt: now + CLAIM_TICKET_TTL_MS,
-    used: false,
-  };
-
-  claimTickets.set(ticketId, ticket);
-
-  return ticket;
-}
-
-// ============================================================
-// 11. CLAIM TICKET VERIFICATION
-// ============================================================
-
-export function verifyClaimTicket({
-  ticketId,
-  deviceCookieId,
-  deviceId,
-}) {
-  cleanupExpiredTickets();
-
-  if (
-    typeof ticketId !== 'string' ||
-    !/^tkt_[A-Za-z0-9_-]{22}$/.test(ticketId)
-  ) {
-    return {
-      valid: false,
-      error: 'Missing classroom scan verification. Please scan the live QR code in class.',
-      code: 'NO_TICKET',
-    };
-  }
-
-  const ticket = claimTickets.get(ticketId);
-
-  if (!ticket) {
-    return {
-      valid: false,
-      error: 'Scan session expired. Please scan the live QR code on the screen again.',
-      code: 'TICKET_EXPIRED',
-    };
-  }
-
-  if (ticket.used) {
-    return {
-      valid: false,
-      error: 'This QR scan has already been used.',
-      code: 'TICKET_USED',
-    };
-  }
-
-  if (Date.now() > ticket.expiresAt) {
-    claimTickets.delete(ticketId);
-
-    return {
-      valid: false,
-      error: 'Check-in window timed out. Please scan the live QR code again.',
-      code: 'TICKET_EXPIRED',
-    };
-  }
-
-  if (
-    typeof deviceCookieId !== 'string' ||
-    !deviceCookieId ||
-    ticket.deviceCookieId !== deviceCookieId
-  ) {
-    return {
-      valid: false,
-      error: 'Device verification failed. Please scan the live QR code on your own device.',
-      code: 'DEVICE_MISMATCH',
-    };
-  }
-
-  if (
-    ticket.deviceId &&
-    (
-      typeof deviceId !== 'string' ||
-      ticket.deviceId !== deviceId
-    )
-  ) {
-    return {
-      valid: false,
-      error: 'Device verification mismatch. Please scan the live QR code directly on your own phone.',
-      code: 'DEVICE_MISMATCH',
-    };
-  }
-
-  return {
-    valid: true,
-    ticket,
-  };
-}
-
-// ============================================================
-// 12. CLAIM TICKET CONSUMPTION
-// ============================================================
-
-export function burnClaimTicket(ticketId) {
-  const ticket = claimTickets.get(ticketId);
-
-  if (!ticket || ticket.used) {
-    return false;
-  }
-
-  ticket.used = true;
-
-  return true;
-}
-
-// ============================================================
-// 13. EXPIRED TICKET CLEANUP
-// ============================================================
-
-function cleanupExpiredTickets() {
-  const now = Date.now();
-
-  for (const [id, ticket] of claimTickets.entries()) {
-    if (now > ticket.expiresAt + 60000) {
-      claimTickets.delete(id);
-    }
-  }
 }

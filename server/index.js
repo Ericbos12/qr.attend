@@ -17,6 +17,7 @@ import {
   verifyPaystackWebhookSignature,
 } from './paystack.js';
 import {
+  hashPassword,
   verifyPassword,
   validateStrongPassword,
   signAuthToken,
@@ -57,6 +58,9 @@ if (!IS_PRODUCTION) {
   ALLOWED_ORIGINS.add('http://localhost:5173');
   ALLOWED_ORIGINS.add('http://127.0.0.1:5173');
 }
+
+// Dummy scrypt hash used to equalize login timing when an email is not registered
+const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(24).toString('hex'));
 
 // Exclusive single Owner email lock (configured via .env ONLY — never hardcoded in code)
 const RAW_OWNER_EMAIL = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
@@ -258,7 +262,7 @@ app.use('/api', (req, res, next) => {
     }
   }
   // Enforce application/json on API state-changing requests with a body (CSRF defense-in-depth)
-  if (['POST', 'PATCH', 'PUT'].includes(req.method)) {
+  if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)) {
     const contentLength = Number(req.headers['content-length'] || 0);
     const ct = String(req.headers['content-type'] || '').toLowerCase();
     if (contentLength > 0 && !ct.includes('application/json')) {
@@ -538,6 +542,9 @@ const requireTeacherQueryAllowed = createRequireTeacher({ allowQueryToken: true 
 // Subscription / 1-month free trial enforcement middleware
 function hasSemesterFeatures(billing) {
   if (!billing?.hasAccess) return false;
+  if (typeof billing.hasSemesterFeatures === 'boolean') {
+    return billing.hasSemesterFeatures;
+  }
   return (
     billing.status === 'owner' ||
     billing.status === 'trialing' ||
@@ -756,9 +763,21 @@ app.post(
     if (!pwCheck.ok) {
       return res.status(400).json({ error: pwCheck.error });
     }
+    const genericSignupMessage =
+      'If this email is not already registered, we sent a 6-digit verification code. Already have an account? Sign in instead.';
+
     if (await store.findTeacherByEmail(trimmedEmail)) {
-      return res.status(409).json({
-        error: 'An administrator account with this email already exists.',
+      const emailReady = isEmailConfigured();
+      if (!emailReady && IS_PRODUCTION) {
+        return res.status(503).json({
+          error: 'Email verification service is temporarily unavailable. Please try again shortly.',
+        });
+      }
+      return res.json({
+        ok: true,
+        email: trimmedEmail,
+        delivered: emailReady,
+        message: genericSignupMessage,
       });
     }
 
@@ -787,7 +806,7 @@ app.post(
         email: pending.email,
         delivered: delivery.delivered,
         message: delivery.delivered
-          ? `We sent a 6-digit verification code to ${pending.email}. Enter it below to complete sign up.`
+          ? genericSignupMessage
           : 'Email delivery is not configured locally. Your 6-digit verification code was logged in the development server terminal.',
       });
     } catch (err) {
@@ -837,14 +856,10 @@ app.post(
       });
     }
     const teacher = await store.findTeacherByEmail(cleanEmail);
-    if (!teacher) {
-      await recordAccountFailure(cleanEmail);
-      return res.status(404).json({
-        error: 'There is no account with this email. Please create an account first.',
-        code: 'NO_ACCOUNT',
-      });
-    }
-    if (!verifyPassword(password, teacher.passwordHash)) {
+    const passwordOk = teacher
+      ? verifyPassword(password, teacher.passwordHash)
+      : (verifyPassword(password, DUMMY_PASSWORD_HASH), false);
+    if (!teacher || !passwordOk) {
       await recordAccountFailure(cleanEmail);
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
@@ -1327,10 +1342,18 @@ app.post(
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ error: 'Please enter a valid account email address.' });
     }
+    const genericResetMessage =
+      'If an AttendQR account is associated with that email, a 15-minute 6-digit reset code has been sent.';
     const teacher = await store.findTeacherByEmail(cleanEmail);
     if (!teacher) {
-      return res.status(404).json({
-        error: 'No AttendQR account is associated with that email address.',
+      if (!isEmailConfigured() && IS_PRODUCTION) {
+        return res.status(503).json({
+          error: 'Email delivery service is temporarily unavailable. Please try again shortly.',
+        });
+      }
+      return res.json({
+        ok: true,
+        message: genericResetMessage,
       });
     }
 
@@ -1352,7 +1375,7 @@ app.post(
       res.json({
         ok: true,
         message: delivery.delivered
-          ? `A 15-minute reset code has been sent to ${teacher.email}.`
+          ? genericResetMessage
           : 'A 15-minute reset code has been generated in the development server log.',
       });
     } catch (err) {

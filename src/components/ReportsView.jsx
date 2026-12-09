@@ -1,16 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Search, FileSpreadsheet, RotateCcw } from 'lucide-react';
+import { Download, Search, FileSpreadsheet, RotateCcw, Lock, CreditCard } from 'lucide-react';
 import { api } from '../api';
 
-export default function ReportsView({ classes = [] }) {
+export default function ReportsView({ classes = [], teacher = null, onNavigate }) {
+  const hasSemesterAccess =
+    !teacher?.billing || teacher.billing.hasSemesterFeatures !== false;
+  const [planLocked, setPlanLocked] = useState(!hasSemesterAccess);
   const [classId, setClassId] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
 
   const [report, setReport] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(hasSemesterAccess);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setPlanLocked(!hasSemesterAccess);
+  }, [hasSemesterAccess]);
 
   const filters = useMemo(
     () => ({
@@ -22,16 +29,31 @@ export default function ReportsView({ classes = [] }) {
   );
 
   useEffect(() => {
+    if (!hasSemesterAccess) {
+      setPlanLocked(true);
+      setLoading(false);
+      setError('');
+      return;
+    }
     let active = true;
     setLoading(true);
     setError('');
     api
       .getReportSummary(filters)
       .then((data) => {
-        if (active) setReport(data);
+        if (active) {
+          setPlanLocked(false);
+          setReport(data);
+        }
       })
       .catch((err) => {
-        if (active) setError(err.message);
+        if (!active) return;
+        if (err.code === 'SEMESTER_PLAN_REQUIRED' || err.status === 403) {
+          setPlanLocked(true);
+          setError('');
+        } else {
+          setError(err.message);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -39,7 +61,7 @@ export default function ReportsView({ classes = [] }) {
     return () => {
       active = false;
     };
-  }, [filters]);
+  }, [filters, hasSemesterAccess]);
 
   const filteredStudents = useMemo(() => {
     const list = report?.students || [];
@@ -64,6 +86,41 @@ export default function ReportsView({ classes = [] }) {
   };
 
   const hasFilters = Boolean(classId || fromDate || toDate);
+
+  if (planLocked) {
+    return (
+      <div>
+        <div className="page-header">
+          <h1 className="page-title">Attendance reports</h1>
+        </div>
+        <div className="panel" style={{ padding: '28px 24px', maxWidth: 620 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+            <div className="confirm-icon" aria-hidden="true" style={{ flexShrink: 0 }}>
+              <Lock size={17} strokeWidth={1.85} />
+            </div>
+            <div>
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 700, marginBottom: 6 }}>
+                Included in the Semester Pass
+              </h2>
+              <p style={{ fontSize: '0.88rem', color: 'var(--ink-secondary)', lineHeight: 1.6, marginBottom: 16 }}>
+                Cross-session attendance analytics, per-student attendance rates, and bulk semester CSV
+                exports are available with the Semester Pass. Single-session CSV exports remain available
+                on your Monthly Pass from each session register.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onNavigate?.('/billing')}
+              >
+                <CreditCard size={15} strokeWidth={1.75} aria-hidden="true" />
+                <span>Upgrade to Semester Pass</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>

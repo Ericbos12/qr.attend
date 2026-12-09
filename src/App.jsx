@@ -282,7 +282,7 @@ function AppContent() {
   } else if (path === '/admin' && teacher?.isOwner) {
     pageContent = <OwnerDashboard teacher={teacher} />;
   } else if (path === '/reports') {
-    pageContent = <ReportsView classes={classes} />;
+    pageContent = <ReportsView classes={classes} teacher={teacher} onNavigate={navigate} />;
   } else {
     const viewMode =
       path === '/sessions' ? 'sessions' : path === '/courses' ? 'courses' : 'overview';

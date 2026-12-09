@@ -37,7 +37,7 @@ const COPY = {
     highlights: [
       {
         bold: 'Take attendance in seconds with rotating QR codes:',
-        text: 'Project a live QR code that refreshes every 10–30 seconds so screenshots expire immediately.',
+        text: 'Project a live QR code that refreshes every 5–30 seconds so screenshots expire immediately.',
       },
       {
         bold: 'Zero student app or login needed:',
@@ -127,7 +127,7 @@ const COPY = {
     highlights: [
       {
         bold: 'Prenez les présences en quelques secondes :',
-        text: 'Projetez un QR code rotatif qui se renouvelle toutes les 10 à 30 secondes pour bloquer les captures d’écran.',
+        text: 'Projetez un QR code rotatif qui se renouvelle toutes les 5 à 30 secondes pour bloquer les captures d’écran.',
       },
       {
         bold: 'Aucune application ni connexion étudiante :',
@@ -217,7 +217,7 @@ const COPY = {
     highlights: [
       {
         bold: 'Toma asistencia en segundos con QR rotativos:',
-        text: 'Proyecta un código QR que se actualiza cada 10–30 segundos para evitar capturas compartidas.',
+        text: 'Proyecta un código QR que se actualiza cada 5–30 segundos para evitar capturas compartidas.',
       },
       {
         bold: 'Sin app ni cuenta para estudiantes:',

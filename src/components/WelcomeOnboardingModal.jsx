@@ -68,7 +68,7 @@ export default function WelcomeOnboardingModal({ open, teacherName, onClose }) {
             <div>
               <strong>2. Project a rotating QR code</strong>
               <p>
-                Codes refresh automatically every 10–30 seconds. Students scan with their phone camera
+                Codes refresh automatically every 5–30 seconds. Students scan with their phone camera
                 (no app or student login required) and check in immediately.
               </p>
             </div>

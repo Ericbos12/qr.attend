@@ -45,6 +45,7 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
   const [statusData, setStatusData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [verifyingRef, setVerifyingRef] = useState(false);
+  const [verifyingPaymentRef, setVerifyingPaymentRef] = useState('');
   const [checkingOutPlan, setCheckingOutPlan] = useState('');
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -117,6 +118,32 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
         if (mountedRef.current) setVerifyingRef(false);
       });
   }, [loadBilling, onTeacherUpdated, toast]);
+
+  async function handleManualVerify(reference) {
+    if (!reference || verifyingPaymentRef || verifyingRef) return;
+    setVerifyingPaymentRef(reference);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const res = await api.verifyBillingPayment(reference);
+      if (!mountedRef.current) return;
+      if (res?.teacher && onTeacherUpdated) {
+        onTeacherUpdated(res.teacher);
+      }
+      const msg = res?.message || 'Payment confirmed. Your subscription is active.';
+      setSuccessMsg(msg);
+      toast(msg, 'success');
+      await loadBilling();
+    } catch (err) {
+      if (!mountedRef.current) return;
+      const msg = err.message || 'Could not verify payment yet.';
+      setError(msg);
+      toast(msg, 'error');
+      await loadBilling();
+    } finally {
+      if (mountedRef.current) setVerifyingPaymentRef('');
+    }
+  }
 
   async function handleCheckout(planCode) {
     setError('');
@@ -283,7 +310,12 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
                         type="button"
                         className={`btn ${isSemester ? 'btn-primary' : 'btn-secondary'}`}
                         style={{ width: '100%' }}
-                        disabled={!paystackConfigured || Boolean(checkingOutPlan) || verifyingRef}
+                        disabled={
+                          !paystackConfigured ||
+                          Boolean(checkingOutPlan) ||
+                          verifyingRef ||
+                          Boolean(verifyingPaymentRef)
+                        }
                         onClick={() => handleCheckout(plan.code)}
                       >
                         {busy
@@ -361,21 +393,41 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
                     <td className="tnum">{formatGhs(p.amountGhs)}</td>
                     <td>{formatChannel(p.channel)}</td>
                     <td>
-                      <span
-                        className={
-                          p.status === 'success'
-                            ? 'badge-present'
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span
+                          className={
+                            p.status === 'success'
+                              ? 'badge-present'
+                              : p.status === 'failed'
+                              ? 'billing-badge-failed'
+                              : 'badge-late'
+                          }
+                        >
+                          {p.status === 'success'
+                            ? 'Paid'
                             : p.status === 'failed'
-                            ? 'billing-badge-failed'
-                            : 'badge-late'
-                        }
-                      >
-                        {p.status === 'success'
-                          ? 'Paid'
-                          : p.status === 'failed'
-                          ? 'Failed'
-                          : 'Pending'}
-                      </span>
+                            ? 'Failed'
+                            : 'Pending'}
+                        </span>
+                        {p.status === 'pending' && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{ padding: '2px 8px', fontSize: '0.74rem', minHeight: 24 }}
+                            disabled={Boolean(verifyingPaymentRef) || verifyingRef}
+                            onClick={() => handleManualVerify(p.reference)}
+                          >
+                            <RefreshCw
+                              size={12}
+                              className={verifyingPaymentRef === p.reference ? 'spin' : ''}
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {verifyingPaymentRef === p.reference ? 'Checking...' : 'Verify'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td className="mono" style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
                       {p.reference}

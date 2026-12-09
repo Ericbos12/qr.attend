@@ -21,6 +21,7 @@ export function computeTeacherBilling(teacher, { isOwner = false, nowMs = Date.n
     return {
       status: 'owner',
       hasAccess: true,
+      hasSemesterFeatures: true,
       trialEndsAt,
       subscriptionEndsAt,
       accessEndsAt: null,
@@ -43,9 +44,14 @@ export function computeTeacherBilling(teacher, { isOwner = false, nowMs = Date.n
         : subscriptionPlan === 'complimentary'
         ? 'Complimentary Access'
         : 'Active Subscription';
+    const hasSemesterFeatures =
+      hasValidTrial ||
+      subscriptionPlan === 'semester' ||
+      subscriptionPlan === 'complimentary';
     return {
       status: 'active',
       hasAccess: true,
+      hasSemesterFeatures,
       trialEndsAt,
       subscriptionEndsAt,
       accessEndsAt: subscriptionEndsAt,
@@ -60,6 +66,7 @@ export function computeTeacherBilling(teacher, { isOwner = false, nowMs = Date.n
     return {
       status: 'trialing',
       hasAccess: true,
+      hasSemesterFeatures: true,
       trialEndsAt,
       subscriptionEndsAt,
       accessEndsAt: trialEndsAt,
@@ -72,6 +79,7 @@ export function computeTeacherBilling(teacher, { isOwner = false, nowMs = Date.n
   return {
     status: 'expired',
     hasAccess: false,
+    hasSemesterFeatures: false,
     trialEndsAt,
     subscriptionEndsAt,
     accessEndsAt: subscriptionEndsAt || trialEndsAt,
@@ -1829,11 +1837,21 @@ export const store = {
         };
       }
 
+      const hasActiveHigherTier =
+        Number.isFinite(existingSubMs) &&
+        existingSubMs > nowMs &&
+        (teacherRow.subscription_plan === 'semester' ||
+          teacherRow.subscription_plan === 'complimentary');
+      const nextPlanCode =
+        hasActiveHigherTier && payRow.plan_code === 'monthly'
+          ? teacherRow.subscription_plan
+          : payRow.plan_code;
+
       await tx.execute(
         `UPDATE teachers
          SET subscription_ends_at = ?, subscription_plan = ?
          WHERE id = ?`,
-        [periodEndIso, payRow.plan_code, teacherRow.id]
+        [periodEndIso, nextPlanCode, teacherRow.id]
       );
 
       const [updatedPay, updatedTeacher] = await Promise.all([

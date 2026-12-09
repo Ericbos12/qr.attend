@@ -13,12 +13,14 @@ import {
   Search,
   ArrowRight,
   Loader2,
+  Lock,
 } from 'lucide-react';
 import { api } from '../api';
 import { useFeedback } from './UiFeedback';
 
 export default function Dashboard({
   viewMode = 'overview', // 'overview' | 'courses' | 'sessions'
+  teacher = null,
   classes = [],
   sessions = [],
   loading = false,
@@ -28,6 +30,8 @@ export default function Dashboard({
   onOpenSessionDetail,
 }) {
   const { toast, confirm } = useFeedback();
+  const hasSemesterAccess =
+    !teacher?.billing || teacher.billing.hasSemesterFeatures !== false;
   const [error, setError] = useState('');
 
   // Overview stage selection + live QR product preview
@@ -725,20 +729,34 @@ export default function Dashboard({
             </button>
           ) : (
             sessions.length > 0 && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={async () => {
-                  try {
-                    await api.downloadReportRecordsCsv();
-                  } catch (err) {
-                    setError(err.message);
-                    toast(err.message, 'error');
-                  }
-                }}
-              >
-                <Download size={15} strokeWidth={1.75} /> Export all CSV
-              </button>
+              hasSemesterAccess ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={async () => {
+                    try {
+                      await api.downloadReportRecordsCsv();
+                    } catch (err) {
+                      setError(err.message);
+                      toast(err.message, 'error');
+                    }
+                  }}
+                >
+                  <Download size={15} strokeWidth={1.75} /> Export all CSV
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  title="Bulk CSV export requires the Semester Pass"
+                  onClick={() => {
+                    toast('Bulk register CSV export is included in the Semester Pass.', 'info');
+                    onNavigate?.('/billing');
+                  }}
+                >
+                  <Lock size={14} strokeWidth={1.75} aria-hidden="true" /> Export all CSV (Semester)
+                </button>
+              )
             )
           )}
         </div>
@@ -1212,31 +1230,50 @@ export default function Dashboard({
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <div>
                       <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>Classroom GPS radius</div>
-                      <div className="form-hint">Require check-in within 75m of this room (HTTPS).</div>
+                      <div className="form-hint">
+                        {hasSemesterAccess
+                          ? 'Require check-in within 75m of this room (HTTPS).'
+                          : 'Included in the Semester Pass (verify in-room presence within 75m).'}
+                      </div>
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={captureClassroomGps}
-                      >
-                        <Crosshair size={14} strokeWidth={1.75} /> {sessionConfig.geoCoords ? 'Update GPS' : 'Set location'}
-                      </button>
-                      {sessionConfig.geoCoords && (
+                      {hasSemesterAccess ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={captureClassroomGps}
+                          >
+                            <Crosshair size={14} strokeWidth={1.75} /> {sessionConfig.geoCoords ? 'Update GPS' : 'Set location'}
+                          </button>
+                          {sessionConfig.geoCoords && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => {
+                                setSessionConfig((prev) => ({ ...prev, useGeoLock: false, geoCoords: null }));
+                                setGeoStatus('');
+                              }}
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </>
+                      ) : (
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
+                          className="btn btn-secondary btn-sm"
                           onClick={() => {
-                            setSessionConfig((prev) => ({ ...prev, useGeoLock: false, geoCoords: null }));
-                            setGeoStatus('');
+                            setStartTargetClass(null);
+                            onNavigate?.('/billing');
                           }}
                         >
-                          Clear
+                          <Lock size={13} strokeWidth={1.75} aria-hidden="true" /> Upgrade
                         </button>
                       )}
                     </div>
                   </div>
-                  {geoStatus && (
+                  {hasSemesterAccess && geoStatus && (
                     <div className="tnum" style={{ fontSize: '0.78rem', color: 'var(--accent)', marginTop: 6 }}>
                       {geoStatus}
                     </div>
