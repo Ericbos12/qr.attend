@@ -4102,123 +4102,217 @@ textarea:focus-visible {
   color: var(--danger);
 }
 
-.billing-plans-two-col {
+.billing-plans-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
   align-items: stretch;
+  padding-top: 14px;
 }
 
-.billing-plan-box {
-  padding: 20px 22px;
+.billing-plan-card {
+  position: relative;
   display: flex;
   flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #e5e9f2;
+  border-radius: 20px;
+  padding: 28px 24px 26px;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.05);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
 
-.billing-plan-box.is-semester {
-  border-color: var(--border-strong);
+.billing-plan-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.08);
 }
 
-.billing-plan-box-head {
-  margin-bottom: 12px;
+.billing-plan-card.is-popular {
+  border: 1.5px solid #2563eb;
+  box-shadow: 0 12px 34px rgba(37, 99, 235, 0.12);
 }
 
-.billing-plan-box-title-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
+.billing-plan-card.is-popular:hover {
+  box-shadow: 0 16px 40px rgba(37, 99, 235, 0.17);
 }
 
-.billing-plan-box-title {
-  font-size: 1.02rem;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.billing-plan-save-text {
-  font-size: 0.78rem;
+.billing-popular-pill {
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 0.74rem;
   font-weight: 600;
-  color: var(--ok);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
 }
 
-.billing-plan-box-summary {
-  font-size: 0.84rem;
-  color: var(--ink-muted);
-  margin-top: 3px;
-}
-
-.billing-plan-box-price-row {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding-bottom: 14px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--border);
-}
-
-.billing-plan-box-price {
-  font-size: 1.45rem;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.billing-plan-box-period {
-  font-size: 0.84rem;
-  color: var(--ink-muted);
-}
-
-.billing-plan-box-section-label {
-  font-size: 0.76rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ink-muted);
-  margin-bottom: 10px;
-}
-
-.billing-plan-box-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1;
+.billing-plan-card-head {
   margin-bottom: 18px;
 }
 
-.billing-plan-box-list li {
+.billing-plan-card-title {
+  font-size: 1.28rem;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.billing-plan-card-summary {
+  font-size: 0.84rem;
+  color: #64748b;
+  margin-top: 6px;
+  line-height: 1.45;
+  min-height: 2.5em;
+}
+
+.billing-plan-card-price-block {
+  margin-bottom: 18px;
+}
+
+.billing-plan-card-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.billing-plan-card-price {
+  font-size: 2.05rem;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.billing-plan-card-period {
+  font-size: 0.86rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.billing-plan-card-subprice {
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: #64748b;
+  min-height: 1.25em;
+}
+
+.billing-plan-save-inline {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.billing-plan-card-cta-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.billing-cta-pill {
+  width: 100%;
+  height: 44px;
+  border-radius: 999px;
+  border: none;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.billing-cta-pill.is-neutral {
+  background: #eceff4;
+  color: #0f172a;
+}
+
+.billing-cta-pill.is-neutral:hover:not(:disabled) {
+  background: #e1e6ef;
+}
+
+.billing-cta-pill.is-primary {
+  background: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
+}
+
+.billing-cta-pill.is-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.34);
+}
+
+.billing-cta-pill:disabled {
+  opacity: 0.65;
+  cursor: default;
+  box-shadow: none;
+}
+
+.billing-plan-card-cta-note {
+  margin-top: 8px;
+  font-size: 0.76rem;
+  color: #64748b;
+  text-align: center;
+  min-height: 1.2em;
+}
+
+.billing-plan-card-divider {
+  border-top: 1px solid #eef1f6;
+  margin: 16px 0 18px;
+}
+
+.billing-plan-card-section-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 12px;
+}
+
+.billing-plan-card-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.billing-plan-card-list li {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  font-size: 0.85rem;
-  color: var(--ink-secondary);
+  gap: 9px;
+  font-size: 0.84rem;
+  color: #334155;
   line-height: 1.45;
 }
 
-.billing-plan-box-check {
-  color: var(--ok);
+.billing-plan-card-list li.is-lead {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.billing-plan-card-check {
+  color: #0f172a;
   flex-shrink: 0;
   margin-top: 3px;
 }
 
-.billing-plan-box-footer {
-  padding-top: 4px;
-}
-
-.billing-owner-note {
-  font-size: 0.82rem;
-  color: var(--ink-muted);
-  text-align: center;
-  padding: 8px 10px;
-  border-radius: var(--r-panel-inner);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-}
-
 .billing-footnote {
-  margin-top: 10px;
-  font-size: 0.8rem;
+  margin-top: 16px;
+  text-align: center;
+  font-size: 0.78rem;
   color: var(--ink-muted);
+  line-height: 1.55;
 }
 
 .billing-badge-failed {
@@ -4232,8 +4326,12 @@ textarea:focus-visible {
   color: var(--danger);
 }
 
-@media (max-width: 780px) {
-  .billing-plans-two-col {
+@media (max-width: 960px) {
+  .billing-plans-grid {
     grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .billing-plan-card-summary {
+    min-height: 0;
   }
 }

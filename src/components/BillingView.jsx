@@ -40,6 +40,24 @@ function formatPlanName(code) {
   return code || 'Subscription';
 }
 
+const FREE_TRIAL_CARD = {
+  code: 'trial',
+  name: 'Free Trial',
+  summary: 'Try AttendQR in your classroom.',
+  amountGhs: 0,
+  periodLabel: '30 days',
+  savingsGhs: 0,
+  includesHeader: 'Includes',
+  features: [
+    'Full access to every feature for 30 days',
+    'Unlimited courses and live attendance sessions',
+    'Auto-rotating anti-screenshot QR codes',
+    'Classroom GPS geofencing & live projector view',
+    'Attendance Reports & CSV / PDF exports',
+    'Manual check-in and record editing',
+  ],
+};
+
 export default function BillingView({ teacher, locked = false, onTeacherUpdated, onGoToOverview }) {
   const { toast } = useFeedback();
   const [statusData, setStatusData] = useState(null);
@@ -155,7 +173,7 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
         window.location.href = res.authorizationUrl;
         return;
       }
-      throw new Error('Could not open Paystack checkout.');
+      throw new Error('Could not open secure checkout.');
     } catch (err) {
       setError(err.message || 'Could not start checkout.');
       toast(err.message || 'Could not start checkout.', 'error');
@@ -166,13 +184,14 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
   const billing = statusData?.billing || teacher?.billing || null;
   const plans = statusData?.plans || [];
   const payments = statusData?.payments || [];
-  const paystackConfigured = Boolean(statusData?.paystackConfigured);
-  const paystackMode = statusData?.paystackMode || 'unconfigured';
+  const checkoutAvailable = Boolean(statusData?.paystackConfigured);
 
   const isExpired = billing?.status === 'expired' || locked;
   const isTrialing = billing?.status === 'trialing';
   const isActive = billing?.status === 'active';
   const isOwner = billing?.status === 'owner';
+
+  const displayPlans = plans.length > 0 ? [FREE_TRIAL_CARD, ...plans] : [];
 
   const statusText = loading
     ? '—'
@@ -210,7 +229,7 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
       {verifyingRef && (
         <div className="alert alert-info" role="status" style={{ marginBottom: 16 }}>
           <RefreshCw size={15} className="spin" aria-hidden="true" />
-          <span>Confirming payment with Paystack...</span>
+          <span>Confirming your payment...</span>
         </div>
       )}
 
@@ -226,8 +245,8 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
         </div>
       )}
 
-      {/* Account Billing Summary */}
-      <div className="summary-strip" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 18 }}>
+      {/* Account Billing Summary (2 columns — no payment gateway shown) */}
+      <div className="summary-strip" style={{ gridTemplateColumns: 'repeat(2, 1fr)', marginBottom: 22 }}>
         <div className="summary-cell">
           <div className="summary-label">Account Status</div>
           <div className="summary-value" style={{ fontSize: '1.05rem' }}>
@@ -240,78 +259,89 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
             {validUntilText}
           </div>
         </div>
-        <div className="summary-cell">
-          <div className="summary-label">Payment Gateway</div>
-          <div className="summary-value" style={{ fontSize: '1.05rem' }}>
-            {paystackMode === 'live'
-              ? 'Paystack'
-              : paystackMode === 'test'
-              ? 'Paystack (Test Mode)'
-              : 'Paystack (Not set)'}
-          </div>
-        </div>
       </div>
 
-      {/* Plans Comparison */}
-      <section style={{ marginBottom: 18 }} aria-label="Subscription plans">
+      {/* Pricing Plans Grid */}
+      <section style={{ marginBottom: 26 }} aria-label="Subscription plans">
         {loading ? (
-          <div className="panel" style={{ padding: 18 }}>
-            <span className="skeleton" style={{ height: 42, width: '100%' }} />
+          <div className="panel" style={{ padding: 20 }}>
+            <span className="skeleton" style={{ height: 52, width: '100%' }} />
           </div>
         ) : (
-          <div className="billing-plans-two-col">
-            {plans.map((plan) => {
-              const busy = checkingOutPlan === plan.code;
+          <div className="billing-plans-grid">
+            {displayPlans.map((plan) => {
+              const isTrialCard = plan.code === 'trial';
               const isSemester = plan.code === 'semester';
-              const isCurrentPlan = isActive && billing?.planCode === plan.code;
+              const busy = checkingOutPlan === plan.code;
+              const isCurrentPlan =
+                (isTrialCard && isTrialing) ||
+                (!isTrialCard && isActive && billing?.planCode === plan.code);
+              const shortPeriod =
+                plan.code === 'semester'
+                  ? '5 months'
+                  : plan.periodLabel || '30 days';
+
               return (
                 <div
                   key={plan.code}
-                  className={`panel billing-plan-box ${isSemester ? 'is-semester' : ''}`}
+                  className={`billing-plan-card ${isSemester ? 'is-popular' : ''}`}
                 >
-                  <div className="billing-plan-box-head">
-                    <div className="billing-plan-box-title-row">
-                      <h2 className="billing-plan-box-title">{plan.name}</h2>
-                      {isSemester && (
-                        <span className="billing-plan-recommended">Recommended</span>
-                      )}
-                      {plan.savingsGhs > 0 && (
-                        <span className="billing-plan-save-text">
-                          Save {formatGhs(plan.savingsGhs)}
-                        </span>
+                  {isSemester && (
+                    <span className="billing-popular-pill">Most popular</span>
+                  )}
+
+                  <div className="billing-plan-card-head">
+                    <h2 className="billing-plan-card-title">{plan.name}</h2>
+                    <p className="billing-plan-card-summary">{plan.summary}</p>
+                  </div>
+
+                  <div className="billing-plan-card-price-block">
+                    <div className="billing-plan-card-price-row">
+                      <span className="billing-plan-card-price tnum">
+                        {formatGhs(plan.amountGhs)}
+                      </span>
+                      <span className="billing-plan-card-period">/{shortPeriod}</span>
+                    </div>
+                    <div className="billing-plan-card-subprice">
+                      {plan.savingsGhs > 0 ? (
+                        <strong className="billing-plan-save-inline">
+                          Save {formatGhs(plan.savingsGhs)} vs monthly
+                        </strong>
+                      ) : isTrialCard ? (
+                        <span>&nbsp;</span>
+                      ) : (
+                        <span>Prepaid · No auto-renew</span>
                       )}
                     </div>
-                    <p className="billing-plan-box-summary">{plan.summary}</p>
                   </div>
 
-                  <div className="billing-plan-box-price-row">
-                    <span className="billing-plan-box-price tnum">{formatGhs(plan.amountGhs)}</span>
-                    <span className="billing-plan-box-period">/ {plan.periodLabel}</span>
-                  </div>
-
-                  <div className="billing-plan-box-section-label">
-                    {plan.includesHeader || 'Includes'}
-                  </div>
-
-                  <ul className="billing-plan-box-list">
-                    {(plan.features || []).map((item) => (
-                      <li key={item}>
-                        <Check size={14} strokeWidth={2.2} className="billing-plan-box-check" aria-hidden="true" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  <div className="billing-plan-box-footer">
+                  <div className="billing-plan-card-cta-wrap">
                     {isOwner ? (
-                      <div className="billing-owner-note">Included with Owner account</div>
+                      <button
+                        type="button"
+                        className="billing-cta-pill is-neutral"
+                        disabled
+                      >
+                        Included with Owner
+                      </button>
+                    ) : isTrialCard ? (
+                      <button
+                        type="button"
+                        className="billing-cta-pill is-neutral"
+                        disabled
+                      >
+                        {isTrialing
+                          ? `Current plan (${billing.daysRemaining}d left)`
+                          : isActive
+                          ? 'Trial completed'
+                          : 'Trial ended'}
+                      </button>
                     ) : (
                       <button
                         type="button"
-                        className={`btn ${isSemester ? 'btn-primary' : 'btn-secondary'}`}
-                        style={{ width: '100%' }}
+                        className={`billing-cta-pill ${isSemester ? 'is-primary' : 'is-neutral'}`}
                         disabled={
-                          !paystackConfigured ||
+                          !checkoutAvailable ||
                           Boolean(checkingOutPlan) ||
                           verifyingRef ||
                           Boolean(verifyingPaymentRef)
@@ -319,13 +349,43 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
                         onClick={() => handleCheckout(plan.code)}
                       >
                         {busy
-                          ? 'Redirecting to Paystack...'
+                          ? 'Opening checkout...'
                           : isCurrentPlan
-                          ? `Extend ${plan.name} (${formatGhs(plan.amountGhs)})`
-                          : `Pay ${formatGhs(plan.amountGhs)}`}
+                          ? `Extend ${plan.name}`
+                          : `Get ${plan.name}`}
                       </button>
                     )}
+
+                    <div className="billing-plan-card-cta-note">
+                      {isTrialCard ? (
+                        'No payment needed'
+                      ) : isCurrentPlan ? (
+                        'Adds time to your current expiry'
+                      ) : (
+                        <span>&nbsp;</span>
+                      )}
+                    </div>
                   </div>
+
+                  <div className="billing-plan-card-divider" />
+
+                  <div className="billing-plan-card-section-label">
+                    {plan.includesHeader || 'Includes'}
+                  </div>
+
+                  <ul className="billing-plan-card-list">
+                    {(plan.features || []).map((item, idx) => (
+                      <li key={item} className={idx === 0 ? 'is-lead' : ''}>
+                        <Check
+                          size={14}
+                          strokeWidth={2.4}
+                          className="billing-plan-card-check"
+                          aria-hidden="true"
+                        />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               );
             })}
@@ -333,9 +393,9 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
         )}
 
         <p className="billing-footnote">
-          {!loading && !paystackConfigured
+          {!loading && !checkoutAvailable
             ? 'Online checkout is temporarily unavailable. Please try again later or contact support.'
-            : 'Payments are processed in GHS via Paystack (MTN MoMo, Telecel Cash, AT Money, Visa, and Mastercard). Passes do not auto-renew, and renewing early adds time to your current expiry date.'}{' '}
+            : 'Prices are in Ghana Cedis (GHS). MTN MoMo, Telecel Cash, AT Money, Visa, and Mastercard accepted. Passes do not auto-renew, and renewing early adds time to your current expiry date.'}{' '}
           By paying, you agree to our{' '}
           <button
             type="button"
