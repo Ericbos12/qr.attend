@@ -187,7 +187,20 @@ export default function BillingView({
     try {
       const res = await api.startBillingCheckout(planCode);
       if (res?.authorizationUrl) {
-        window.location.href = res.authorizationUrl;
+        let parsedUrl;
+        try {
+          parsedUrl = new URL(res.authorizationUrl);
+        } catch {
+          parsedUrl = null;
+        }
+        const host = parsedUrl?.hostname?.toLowerCase() || '';
+        const isTrustedPaystack =
+          parsedUrl?.protocol === 'https:' &&
+          (host === 'paystack.com' || host.endsWith('.paystack.com'));
+        if (!isTrustedPaystack) {
+          throw new Error('Unexpected checkout URL received. Please try again.');
+        }
+        window.location.href = parsedUrl.toString();
         return;
       }
       throw new Error('Could not open secure checkout.');

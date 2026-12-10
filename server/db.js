@@ -13,6 +13,7 @@ const SCHEMA_STATEMENTS = [
     email TEXT NOT NULL UNIQUE,
     role TEXT NOT NULL DEFAULT 'admin',
     password_hash TEXT NOT NULL,
+    has_password INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     last_seen_at TEXT,
     trial_ends_at TEXT,
@@ -90,6 +91,7 @@ const SCHEMA_STATEMENTS = [
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
     device_cookie_id TEXT NOT NULL,
     device_id TEXT NOT NULL DEFAULT '',
+    geo_failures INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     used_at TEXT
@@ -129,6 +131,34 @@ const SCHEMA_STATEMENTS = [
     created_at TEXT NOT NULL,
     paid_at TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS teacher_sessions (
+    session_id TEXT PRIMARY KEY,
+    teacher_id TEXT NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+    pwv TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    last_seen_at TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS account_delete_otps (
+    teacher_id TEXT PRIMARY KEY REFERENCES teachers(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS rate_limits (
+    rate_key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL DEFAULT 0,
+    reset_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS audit_logs (
+    id TEXT PRIMARY KEY,
+    actor_id TEXT,
+    action TEXT NOT NULL,
+    target_id TEXT,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_classes_teacher ON classes(teacher_id)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_teacher_started ON sessions(teacher_id, started_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_class ON sessions(class_id)`,
@@ -138,6 +168,10 @@ const SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_claim_tickets_expires ON claim_tickets(expires_at)`,
   `CREATE INDEX IF NOT EXISTS idx_owner_gate_teacher ON owner_gate_sessions(teacher_id)`,
   `CREATE INDEX IF NOT EXISTS idx_payments_teacher_created ON payments(teacher_id, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_teacher_sessions_teacher ON teacher_sessions(teacher_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_teacher_sessions_expires ON teacher_sessions(expires_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_rate_limits_reset ON rate_limits(reset_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC)`,
 ];
 
 function convertPlaceholdersToPg(sql) {
@@ -185,6 +219,14 @@ class SqliteAdapter {
     }
     if (!colNames.has('subscription_plan')) {
       this.conn.exec('ALTER TABLE teachers ADD COLUMN subscription_plan TEXT');
+    }
+    if (!colNames.has('has_password')) {
+      this.conn.exec('ALTER TABLE teachers ADD COLUMN has_password INTEGER NOT NULL DEFAULT 1');
+    }
+    const ticketCols = this.conn.prepare('PRAGMA table_info(claim_tickets)').all();
+    const ticketColNames = new Set(ticketCols.map((c) => c.name));
+    if (!ticketColNames.has('geo_failures')) {
+      this.conn.exec('ALTER TABLE claim_tickets ADD COLUMN geo_failures INTEGER NOT NULL DEFAULT 0');
     }
     const defaultTrialEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
     this.conn
@@ -243,7 +285,13 @@ class PostgresAdapter {
     const pgMod = await import('pg');
     const Pool = pgMod.default?.Pool || pgMod.Pool;
     const Client = pgMod.default?.Client || pgMod.Client;
-    const isLocalhost = /localhost|127\.0\.0\.1/i.test(this.connectionString);
+    let isLocalhost = false;
+    try {
+      const parsedHost = new URL(this.connectionString).hostname.toLowerCase();
+      isLocalhost = parsedHost === 'localhost' || parsedHost === '127.0.0.1' || parsedHost === '::1';
+    } catch {
+      isLocalhost = false;
+    }
     const disableSsl = process.env.DATABASE_SSL === 'false' || isLocalhost;
     const rejectUnauthorized = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false';
     const sslConfig = disableSsl ? false : { rejectUnauthorized };
@@ -280,6 +328,8 @@ class PostgresAdapter {
       'ALTER TABLE teachers ADD COLUMN IF NOT EXISTS trial_ends_at TEXT',
       'ALTER TABLE teachers ADD COLUMN IF NOT EXISTS subscription_ends_at TEXT',
       'ALTER TABLE teachers ADD COLUMN IF NOT EXISTS subscription_plan TEXT',
+      'ALTER TABLE teachers ADD COLUMN IF NOT EXISTS has_password INTEGER NOT NULL DEFAULT 1',
+      'ALTER TABLE claim_tickets ADD COLUMN IF NOT EXISTS geo_failures INTEGER NOT NULL DEFAULT 0',
     ];
 
     if (useDirectForSchema) {

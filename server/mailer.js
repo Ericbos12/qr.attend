@@ -221,6 +221,48 @@ export async function sendPasswordResetEmail({ to, name, code, expiresAt }) {
   return result;
 }
 
+export async function sendAccountDeletionCodeEmail({ to, name, code, expiresInMinutes = 10 }) {
+  const safeName = stripHeaderNewlines(name || 'Instructor');
+  const safeCode = stripHeaderNewlines(code);
+  const subject = `${safeCode} — Confirm AttendQR Account Deletion`;
+  const text = [
+    `Hi ${safeName},`,
+    '',
+    `Your one-time code to permanently delete your AttendQR account and all associated data is: ${safeCode}`,
+    '',
+    `This code expires in ${expiresInMinutes} minutes and can only be used once.`,
+    'If you did not request account deletion, ignore this email and change your password immediately.',
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; color: #0f172a;">
+      <div style="font-size: 20px; font-weight: 700; margin-bottom: 16px;">
+        <span style="color: #0f2b5b;">attend</span><span style="color: #10c96f;"> qr</span>
+      </div>
+      <h2 style="font-size: 18px; margin: 0 0 10px; color: #b91c1c;">Confirm permanent account deletion</h2>
+      <p style="font-size: 14px; color: #475569; line-height: 1.55; margin: 0 0 20px;">
+        Hi ${escapeHtml(safeName)}, enter this single-use 6-digit code to permanently delete your AttendQR account and all associated courses, sessions, and attendance records:
+      </p>
+      <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 18px; text-align: center; margin-bottom: 20px;">
+        <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 30px; font-weight: 700; letter-spacing: 0.25em; color: #991b1b;">
+          ${escapeHtml(safeCode)}
+        </span>
+      </div>
+      <p style="font-size: 13px; color: #64748b; margin: 0;">
+        Expires in ${expiresInMinutes} minutes. If you did not request this, ignore this email and secure your account immediately.
+      </p>
+    </div>
+  `;
+
+  const result = await sendEmail({ to, subject, text, html });
+  if (!result.delivered && !IS_PRODUCTION) {
+    console.log(
+      `\n[ACCOUNT DELETE CODE] Account: ${to} | Code: ${safeCode} | Expires in ${expiresInMinutes}m\n`
+    );
+  }
+  return result;
+}
+
 const DEFAULT_SUPPORT_EMAIL = 'attend.qrsupport@gmail.com';
 
 export function getSupportEmail() {

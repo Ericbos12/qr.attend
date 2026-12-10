@@ -12,11 +12,19 @@ import {
   MapPinOff,
   Maximize2,
   Minimize2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { api } from '../api';
 import { exportSessionPdf } from '../pdfExport';
 import { useFeedback } from './UiFeedback';
 import BrandLogo from './BrandLogo';
+
+function maskStudentId(id) {
+  const clean = String(id || '').trim();
+  if (clean.length <= 4) return '••••';
+  return `${'•'.repeat(Math.min(6, clean.length - 4))}${clean.slice(-4)}`;
+}
 
 export default function ProjectorView({ sessionId, teacher = null, onBack, onOpenDetail }) {
   const { toast, confirm } = useFeedback();
@@ -31,6 +39,7 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
   const [exportingPdf, setExportingPdf] = useState(false);
   const [error, setError] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [maskIds, setMaskIds] = useState(true);
   const [latestId, setLatestId] = useState('');
   const [realtimeMode, setRealtimeMode] = useState(null);
 
@@ -453,9 +462,22 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
         <aside className="projector-sidebar">
           <div className="sidebar-header">
             <span style={{ fontWeight: 600, fontSize: '0.92rem' }}>Live Roll Call</span>
-            <span className="mono" style={{ fontSize: '0.95rem', fontWeight: 700, color: '#93c5fd' }}>
-              {records.length}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-sm proj-btn"
+                style={{ padding: '3px 7px', fontSize: '0.72rem', minHeight: 24 }}
+                onClick={() => setMaskIds((v) => !v)}
+                title={maskIds ? 'Student IDs are masked on projector for privacy — click to reveal' : 'Mask Student IDs on projector for privacy'}
+                aria-label={maskIds ? 'Reveal full Student IDs' : 'Mask Student IDs'}
+              >
+                {maskIds ? <EyeOff size={12} /> : <Eye size={12} />}
+                <span>{maskIds ? 'IDs Masked' : 'IDs Visible'}</span>
+              </button>
+              <span className="mono" style={{ fontSize: '0.95rem', fontWeight: 700, color: '#93c5fd' }}>
+                {records.length}
+              </span>
+            </div>
           </div>
 
           <div
@@ -568,7 +590,7 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
                       {rec.studentName}
                     </div>
                     <div className="mono" style={{ fontSize: '0.76rem', color: '#93b4d8', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span>{rec.studentId}</span>
+                      <span>{maskIds ? maskStudentId(rec.studentId) : rec.studentId}</span>
                       {rec.status === 'late' && (
                         <span
                           style={{

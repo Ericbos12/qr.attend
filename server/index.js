@@ -20,9 +20,8 @@ import {
   hashPassword,
   verifyPassword,
   validateStrongPassword,
-  signAuthToken,
-  verifyAuthToken,
   getPasswordVersion,
+  hashOtpCode,
   safeEqualStrings,
   sanitizeText,
   sanitizeMultilineText,
@@ -37,6 +36,7 @@ import {
   isEmailConfigured,
   sendSignupVerificationEmail,
   sendPasswordResetEmail,
+  sendAccountDeletionCodeEmail,
   sendSupportReportEmail,
   sendOwnerSecurityCodeEmail,
 } from './mailer.js';
@@ -44,8 +44,10 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const IS_VERCEL = Boolean(process.env.VERCEL);
 const IS_PRODUCTION =
-  process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
+  process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
 const PORT = Number(process.env.PORT) || 3001;
+const SESSION_COOKIE_NAME = 'attendqr_session';
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const DEVICE_COOKIE_NAME = 'attendqr_dev';
 const OAUTH_STATE_COOKIE_NAME = 'attendqr_oauth_state';
 const ALLOWED_ORIGINS = new Set(
@@ -73,7 +75,7 @@ const OWNER_OTP_MAX_ATTEMPTS = 5;
 const OWNER_OTP_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 
 function hashOwnerOtp(code) {
-  return crypto.createHash('sha256').update(`owner-otp:${String(code)}`).digest('hex');
+  return hashOtpCode('owner-otp', OWNER_EMAIL || 'owner', code);
 }
 
 function isOwnerEmail(email) {
@@ -83,17 +85,25 @@ function isOwnerEmail(email) {
   return safeEqualStrings(clean, OWNER_EMAIL);
 }
 
+function isRequestHttps(req) {
+  return Boolean(req.secure || IS_VERCEL);
+}
+
 function getRequestOrigin(req) {
-  const rawProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http')
-    .split(',')[0]
-    .trim()
-    .toLowerCase();
-  const proto = rawProto === 'https' ? 'https' : 'http';
-  const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || `localhost:${PORT}`)
+  const proto = isRequestHttps(req) ? 'https' : 'http';
+  const rawHost = String(req.get('host') || `localhost:${PORT}`)
     .split(',')[0]
     .trim();
   const safeHost = /^[a-z0-9.-]+(:\d{1,5})?$/i.test(rawHost) ? rawHost : `localhost:${PORT}`;
   return `${proto}://${safeHost}`;
+}
+
+async function equalizeResponseDelay(startMs, minMs = 280) {
+  const jitter = crypto.randomInt(0, 120);
+  const remaining = minMs + jitter - (Date.now() - startMs);
+  if (remaining > 0) {
+    await new Promise((resolve) => setTimeout(resolve, remaining));
+  }
 }
 
 function parseAllowedRedirectUris() {
@@ -313,8 +323,7 @@ app.use((req, res, next) => {
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
 
-  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  if (IS_PRODUCTION && isHttps) {
+  if (IS_PRODUCTION && isRequestHttps(req)) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
 
@@ -324,9 +333,20 @@ app.use((req, res, next) => {
   next();
 });
 
-// Strict Same-Origin / Allowlist CORS & Cross-Origin Mutation Guard
+// Strict Same-Origin / Allowlist CORS & Cross-Origin Mutation Guard (CSRF defense-in-depth)
 app.use('/api', (req, res, next) => {
   const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : '';
+  const fetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+  const isMutation = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method);
+  const isWebhook = req.path === '/webhooks/paystack';
+
+  if (isMutation && !isWebhook && fetchSite === 'cross-site') {
+    const allowedCrossOrigin = origin && ALLOWED_ORIGINS.has(origin);
+    if (!allowedCrossOrigin) {
+      return res.status(403).json({ error: 'Cross-site request blocked.' });
+    }
+  }
+
   if (!origin) {
     return next();
   }
@@ -338,7 +358,7 @@ app.use('/api', (req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Requested-With');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
     if (req.method === 'OPTIONS') {
       return res.status(204).end();
@@ -346,13 +366,13 @@ app.use('/api', (req, res, next) => {
     return next();
   }
 
-  if (req.method === 'OPTIONS' || ['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)) {
+  if (req.method === 'OPTIONS' || isMutation) {
     return res.status(403).json({ error: 'Cross-origin request blocked.' });
   }
   return next();
 });
 
-// Lightweight in-memory rate limiter
+// Lightweight in-memory rate limiter (for high-throughput global ceiling)
 function createRateLimiter({ windowMs, maxRequests, message }) {
   const buckets = new Map();
   return (req, res, next) => {
@@ -378,49 +398,98 @@ function createRateLimiter({ windowMs, maxRequests, message }) {
   };
 }
 
+// Async route wrapper so unexpected DB errors return clean 500 JSON
+function asyncHandler(fn) {
+  return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+}
+
+// DB-backed atomic rate limiter (persists across Vercel serverless instances and cold starts)
+function createDbRateLimiter({ prefix, windowMs, maxRequests, message }) {
+  return asyncHandler(async (req, res, next) => {
+    const ip = getClientIp(req) || 'unknown';
+    const result = await store.consumeRateLimit(`rl:${prefix}:${ip}`, { windowMs, maxRequests });
+    if (!result.allowed) {
+      res.setHeader('Retry-After', String(result.retryAfterSec));
+      return res.status(429).json({ error: message });
+    }
+    next();
+  });
+}
+
+async function checkEmailSendThrottle(purpose, email) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return { allowed: true };
+  const [burst, windowCheck] = await Promise.all([
+    store.consumeRateLimit(`mail1:${purpose}:${clean}`, { windowMs: 30 * 1000, maxRequests: 1 }),
+    store.consumeRateLimit(`mail15:${purpose}:${clean}`, { windowMs: 15 * 60 * 1000, maxRequests: 5 }),
+  ]);
+  if (!burst.allowed) {
+    return {
+      allowed: false,
+      retryAfterSec: burst.retryAfterSec,
+      error: `Please wait ${burst.retryAfterSec}s before requesting another code.`,
+    };
+  }
+  if (!windowCheck.allowed) {
+    return {
+      allowed: false,
+      retryAfterSec: windowCheck.retryAfterSec,
+      error: 'Too many verification emails requested for this address. Please wait a few minutes.',
+    };
+  }
+  return { allowed: true };
+}
+
 const apiRateLimit = createRateLimiter({
   windowMs: 60 * 1000,
   maxRequests: 1200,
   message: 'Too many requests. Please slow down and try again shortly.',
 });
 
-const authRateLimit = createRateLimiter({
+const authRateLimit = createDbRateLimiter({
+  prefix: 'auth',
   windowMs: 15 * 60 * 1000,
   maxRequests: 25,
   message: 'Too many authentication attempts. Please wait a few minutes and try again.',
 });
 
-const claimRateLimit = createRateLimiter({
+const claimRateLimit = createDbRateLimiter({
+  prefix: 'claim',
   windowMs: 60 * 1000,
   maxRequests: 400,
   message: 'Too many scan requests from this network. Please wait a moment and retry.',
 });
 
-const checkinRateLimit = createRateLimiter({
+const checkinRateLimit = createDbRateLimiter({
+  prefix: 'checkin',
   windowMs: 60 * 1000,
   maxRequests: 400,
   message: 'Too many check-in attempts from this network. Please wait a moment and retry.',
 });
 
-const supportRateLimit = createRateLimiter({
+const supportRateLimit = createDbRateLimiter({
+  prefix: 'support',
   windowMs: 15 * 60 * 1000,
   maxRequests: 10,
   message: 'Too many problem reports submitted recently. Please wait a few minutes before sending another.',
 });
 
-const ownerOtpRateLimit = createRateLimiter({
+const ownerOtpRateLimit = createDbRateLimiter({
+  prefix: 'owner_otp',
   windowMs: 15 * 60 * 1000,
   maxRequests: 6,
   message: 'Too many owner verification attempts. Please wait 15 minutes.',
 });
 
-const ownerMetricsRateLimit = createRateLimiter({
+const ownerMetricsRateLimit = createDbRateLimiter({
+  prefix: 'owner_metrics',
   windowMs: 5 * 60 * 1000,
   maxRequests: 40,
   message: 'Too many requests. Please slow down.',
 });
 
-const billingRateLimit = createRateLimiter({
+const billingRateLimit = createDbRateLimiter({
+  prefix: 'billing',
   windowMs: 15 * 60 * 1000,
   maxRequests: 30,
   message: 'Too many billing requests. Please wait a few minutes and try again.',
@@ -496,48 +565,79 @@ function sendCsv(res, filename, rows) {
   res.send('\uFEFF' + csv);
 }
 
-// Async route wrapper so unexpected DB errors return clean 500 JSON
-const asyncHandler = (fn) => (req, res, next) =>
-  Promise.resolve(fn(req, res, next)).catch(next);
+function setTeacherSessionCookie(req, res, sessionId) {
+  const signed = signCookieValue(sessionId);
+  const secureFlag = isRequestHttps(req) ? '; Secure' : '';
+  const maxAgeSec = Math.floor(SESSION_TTL_MS / 1000);
+  res.append(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(signed)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secureFlag}`
+  );
+}
 
-function issueTeacherToken(teacher) {
-  return signAuthToken({
+function clearTeacherSessionCookie(req, res) {
+  const secureFlag = isRequestHttps(req) ? '; Secure' : '';
+  res.append(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`
+  );
+}
+
+async function issueTeacherSession(req, res, teacher) {
+  const pwv = getPasswordVersion(teacher.passwordHash);
+  const session = await store.createTeacherSession({
     teacherId: teacher.id,
-    pwv: getPasswordVersion(teacher.passwordHash),
+    pwv,
+    ttlMs: SESSION_TTL_MS,
   });
+  setTeacherSessionCookie(req, res, session.sessionId);
+  return session;
 }
 
-// Auth middleware factory for Teacher Administrator routes
-function createRequireTeacher({ allowQueryToken = false } = {}) {
-  return asyncHandler(async (req, res, next) => {
-    const authHeader = req.headers.authorization || '';
-    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
-    const queryToken =
-      allowQueryToken && typeof req.query.auth === 'string' ? req.query.auth.trim() : null;
-    const token = bearer || queryToken;
-    const payload = verifyAuthToken(token);
-    if (!payload?.teacherId || typeof payload.pwv !== 'string') {
-      return res.status(401).json({ error: 'Session expired. Please sign in again.' });
+async function resolveAuthenticatedTeacher(req) {
+  const cookies = parseCookies(req);
+  const rawSigned = cookies[SESSION_COOKIE_NAME];
+  const sessionId = verifyCookieValue(rawSigned);
+  if (!sessionId) return null;
+
+  const session = await store.getTeacherSession(sessionId);
+  if (!session || Date.now() > session.expiresAt) {
+    if (sessionId) {
+      await store.deleteTeacherSession(sessionId).catch(() => {});
     }
-    const teacher = await store.findTeacherById(payload.teacherId);
-    if (!teacher) {
-      return res.status(401).json({ error: 'Account not found. Please sign in again.' });
-    }
-    if ((teacher.role || 'admin') !== 'admin') {
-      return res.status(403).json({ error: 'Administrator access required.' });
-    }
-    const currentPwv = getPasswordVersion(teacher.passwordHash);
-    if (!safeEqualStrings(payload.pwv, currentPwv)) {
-      return res.status(401).json({ error: 'Session expired. Please sign in again.' });
-    }
-    req.teacher = teacher;
-    store.touchTeacherLastSeen(teacher.id).catch(() => {});
-    next();
-  });
+    return null;
+  }
+
+  const teacher = await store.findTeacherById(session.teacherId);
+  if (!teacher) {
+    await store.deleteTeacherSession(sessionId).catch(() => {});
+    return null;
+  }
+
+  const currentPwv = getPasswordVersion(teacher.passwordHash);
+  if (!safeEqualStrings(session.pwv, currentPwv)) {
+    await store.deleteTeacherSession(sessionId).catch(() => {});
+    return null;
+  }
+
+  return { teacher, pwv: currentPwv, sessionId };
 }
 
-const requireTeacher = createRequireTeacher({ allowQueryToken: false });
-const requireTeacherQueryAllowed = createRequireTeacher({ allowQueryToken: true });
+// Auth middleware for Teacher Administrator routes (DB-backed HttpOnly cookie only — no query/localStorage tokens)
+const requireTeacher = asyncHandler(async (req, res, next) => {
+  const auth = await resolveAuthenticatedTeacher(req);
+  if (!auth) {
+    return res.status(401).json({ error: 'Session expired. Please sign in again.' });
+  }
+  if ((auth.teacher.role || 'admin') !== 'admin') {
+    return res.status(403).json({ error: 'Administrator access required.' });
+  }
+  req.teacher = auth.teacher;
+  req.teacherPwv = auth.pwv;
+  req.teacherSessionId = auth.sessionId;
+  store.touchTeacherLastSeen(auth.teacher.id).catch(() => {});
+  next();
+});
 
 // Subscription / 1-month free trial enforcement middleware
 function hasSemesterFeatures(billing) {
@@ -594,9 +694,8 @@ function setOwnerSecurityHeaders(res) {
 }
 
 function clearOwnerGateCookie(req, res) {
-  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  const secureFlag = isHttps ? '; Secure' : '';
-  res.setHeader(
+  const secureFlag = isRequestHttps(req) ? '; Secure' : '';
+  res.append(
     'Set-Cookie',
     `${OWNER_GATE_COOKIE_NAME}=; Path=/api/owner; HttpOnly; SameSite=Strict; Max-Age=0${secureFlag}`
   );
@@ -608,26 +707,17 @@ const requireStealthOwner = asyncHandler(async (req, res, next) => {
   if (!OWNER_EMAIL) {
     return res.status(404).json({ error: 'Not found.' });
   }
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
-  const payload = verifyAuthToken(token);
-  if (!payload?.teacherId || typeof payload.pwv !== 'string') {
+  const auth = await resolveAuthenticatedTeacher(req);
+  if (!auth || (auth.teacher.role || 'admin') !== 'admin') {
     return res.status(404).json({ error: 'Not found.' });
   }
-  const teacher = await store.findTeacherById(payload.teacherId);
-  if (!teacher || (teacher.role || 'admin') !== 'admin') {
+  if (!isOwnerEmail(auth.teacher.email)) {
     return res.status(404).json({ error: 'Not found.' });
   }
-  const currentPwv = getPasswordVersion(teacher.passwordHash);
-  if (!safeEqualStrings(payload.pwv, currentPwv)) {
-    return res.status(404).json({ error: 'Not found.' });
-  }
-  if (!isOwnerEmail(teacher.email)) {
-    return res.status(404).json({ error: 'Not found.' });
-  }
-  req.teacher = teacher;
-  req.teacherPwv = currentPwv;
-  store.touchTeacherLastSeen(teacher.id).catch(() => {});
+  req.teacher = auth.teacher;
+  req.teacherPwv = auth.pwv;
+  req.teacherSessionId = auth.sessionId;
+  store.touchTeacherLastSeen(auth.teacher.id).catch(() => {});
   next();
 });
 
@@ -680,6 +770,7 @@ function sanitizeTeacher(teacher) {
     name: teacher.name,
     email: teacher.email,
     role: teacher.role || 'admin',
+    hasPassword: teacher.hasPassword !== false,
     billing: computeTeacherBilling(teacher, { isOwner: owner }),
   };
   if (owner) {
@@ -700,8 +791,19 @@ async function sanitizeSession(session) {
 }
 
 function sanitizeRecord(record) {
-  const { deviceCookieId, clientIp, ...safe } = record;
+  const { deviceId, deviceCookieId, clientIp, ...safe } = record;
   return safe;
+}
+
+function sanitizePublicRecord(record) {
+  return {
+    id: record.id,
+    sessionId: record.sessionId,
+    studentId: record.studentId,
+    studentName: record.studentName,
+    status: record.status === 'late' ? 'late' : 'present',
+    checkedInAt: record.checkedInAt,
+  };
 }
 
 function getOrAssignDeviceCookie(req, res) {
@@ -712,9 +814,8 @@ function getOrAssignDeviceCookie(req, res) {
   }
   const freshId = `dck_${crypto.randomBytes(12).toString('hex')}`;
   const signed = signCookieValue(freshId);
-  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  const secureFlag = isHttps ? '; Secure' : '';
-  res.setHeader(
+  const secureFlag = isRequestHttps(req) ? '; Secure' : '';
+  res.append(
     'Set-Cookie',
     `${DEVICE_COOKIE_NAME}=${encodeURIComponent(signed)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000${secureFlag}`
   );
@@ -741,6 +842,7 @@ app.post(
   '/api/auth/register/request',
   authRateLimit,
   asyncHandler(async (req, res) => {
+    const startMs = Date.now();
     const { name, email, password, consentAccepted } = req.body || {};
     const cleanName = sanitizeText(name, 100);
     const trimmedEmail = sanitizeText(email, 254).toLowerCase();
@@ -763,6 +865,12 @@ app.post(
     if (!pwCheck.ok) {
       return res.status(400).json({ error: pwCheck.error });
     }
+    const throttle = await checkEmailSendThrottle('signup', trimmedEmail);
+    if (!throttle.allowed) {
+      res.setHeader('Retry-After', String(throttle.retryAfterSec));
+      return res.status(429).json({ error: throttle.error });
+    }
+
     const genericSignupMessage =
       'If this email is not already registered, we sent a 6-digit verification code. Already have an account? Sign in instead.';
 
@@ -773,6 +881,9 @@ app.post(
           error: 'Email verification service is temporarily unavailable. Please try again shortly.',
         });
       }
+      // Equalize CPU & response timing to prevent email enumeration
+      hashPassword(password);
+      await equalizeResponseDelay(startMs);
       return res.json({
         ok: true,
         email: trimmedEmail,
@@ -801,6 +912,7 @@ app.post(
         });
       }
 
+      await equalizeResponseDelay(startMs);
       res.json({
         ok: true,
         email: pending.email,
@@ -827,8 +939,8 @@ app.post(
     if (!result.ok) {
       return res.status(result.status || 400).json({ error: result.error });
     }
-    const token = issueTeacherToken(result.teacher);
-    res.status(201).json({ token, teacher: sanitizeTeacher(result.teacher) });
+    await issueTeacherSession(req, res, result.teacher);
+    res.status(201).json({ teacher: sanitizeTeacher(result.teacher) });
   })
 );
 
@@ -856,16 +968,38 @@ app.post(
       });
     }
     const teacher = await store.findTeacherByEmail(cleanEmail);
-    const passwordOk = teacher
-      ? verifyPassword(password, teacher.passwordHash)
-      : (verifyPassword(password, DUMMY_PASSWORD_HASH), false);
+    const passwordOk =
+      teacher && teacher.hasPassword !== false
+        ? verifyPassword(password, teacher.passwordHash)
+        : (verifyPassword(password, DUMMY_PASSWORD_HASH), false);
     if (!teacher || !passwordOk) {
       await recordAccountFailure(cleanEmail);
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
     await clearAccountLockout(cleanEmail);
-    const token = issueTeacherToken(teacher);
-    res.json({ token, teacher: sanitizeTeacher(teacher) });
+    await issueTeacherSession(req, res, teacher);
+    res.json({ teacher: sanitizeTeacher(teacher) });
+  })
+);
+
+app.post(
+  '/api/auth/logout',
+  asyncHandler(async (req, res) => {
+    const cookies = parseCookies(req);
+    const sessionId = verifyCookieValue(cookies[SESSION_COOKIE_NAME]);
+    if (sessionId) {
+      await store.deleteTeacherSession(sessionId).catch(() => {});
+    }
+    const ownerGate = verifyCookieValue(cookies[OWNER_GATE_COOKIE_NAME]);
+    if (ownerGate) {
+      try {
+        const data = JSON.parse(Buffer.from(ownerGate, 'base64url').toString('utf8'));
+        if (data?.nonce) await store.deleteOwnerGateSession(data.nonce).catch(() => {});
+      } catch {}
+    }
+    clearTeacherSessionCookie(req, res);
+    clearOwnerGateCookie(req, res);
+    res.json({ ok: true });
   })
 );
 
@@ -906,9 +1040,8 @@ app.get('/api/auth/google', authRateLimit, (req, res) => {
   ).toString('base64url');
 
   const signed = signCookieValue(payload);
-  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  const secureFlag = isHttps ? '; Secure' : '';
-  res.setHeader(
+  const secureFlag = isRequestHttps(req) ? '; Secure' : '';
+  res.append(
     'Set-Cookie',
     `${OAUTH_STATE_COOKIE_NAME}=${encodeURIComponent(signed)}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=600${secureFlag}`
   );
@@ -931,9 +1064,8 @@ app.get(
   authRateLimit,
   asyncHandler(async (req, res) => {
     const clearStateCookie = () => {
-      const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-      const secureFlag = isHttps ? '; Secure' : '';
-      res.setHeader(
+      const secureFlag = isRequestHttps(req) ? '; Secure' : '';
+      res.append(
         'Set-Cookie',
         `${OAUTH_STATE_COOKIE_NAME}=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`
       );
@@ -1053,12 +1185,12 @@ app.get(
         name: displayName,
         email,
         password: crypto.randomBytes(32).toString('hex'),
+        hasPassword: false,
       });
     }
 
-    const token = issueTeacherToken(teacher);
-    const suffix = isNewAccount ? '&is_new=1' : '';
-    res.redirect(`/#google_auth=${encodeURIComponent(token)}${suffix}`);
+    await issueTeacherSession(req, res, teacher);
+    res.redirect(isNewAccount ? '/?oauth_new=1' : '/');
   })
 );
 
@@ -1178,13 +1310,18 @@ app.post(
       JSON.stringify({ nonce, teacherId: req.teacher.id, exp: expiresAt })
     ).toString('base64url');
     const signedCookie = signCookieValue(payloadB64);
-    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-    const secureFlag = isHttps ? '; Secure' : '';
+    const secureFlag = isRequestHttps(req) ? '; Secure' : '';
 
-    res.setHeader(
+    res.append(
       'Set-Cookie',
       `${OWNER_GATE_COOKIE_NAME}=${encodeURIComponent(signedCookie)}; Path=/api/owner; HttpOnly; SameSite=Strict; Max-Age=${Math.floor(OWNER_GATE_TTL_MS / 1000)}${secureFlag}`
     );
+
+    await store.writeAuditLog({
+      actorId: req.teacher.id,
+      action: 'owner_2fa_verified',
+      targetId: req.teacher.id,
+    });
 
     res.json({ ok: true, expiresInSeconds: Math.floor(OWNER_GATE_TTL_MS / 1000) });
   })
@@ -1229,6 +1366,12 @@ app.post(
     if (!updated) {
       return res.status(404).json({ error: 'Instructor account not found.' });
     }
+    await store.writeAuditLog({
+      actorId: req.teacher.id,
+      action: 'owner_grant_subscription',
+      targetId: updated.id,
+      metadata: { days, planCode: 'complimentary' },
+    });
     res.json({
       ok: true,
       teacher: sanitizeTeacher(updated),
@@ -1242,6 +1385,11 @@ app.post(
   authRateLimit,
   requireTeacher,
   asyncHandler(async (req, res) => {
+    if (req.teacher.hasPassword === false) {
+      return res.status(400).json({
+        error: 'Your account uses Google Sign-In and does not have a password yet. Use "Forgot password" on the sign-in screen to set one.',
+      });
+    }
     const { currentPassword, newPassword } = req.body || {};
     if (
       typeof currentPassword !== 'string' ||
@@ -1260,11 +1408,59 @@ app.post(
       return res.status(401).json({ error: 'Current password is incorrect.' });
     }
     await store.updateTeacherPassword(req.teacher.id, newPassword);
-    // Revoke any active owner gate sessions on password change
+    // Revoke all existing sessions & owner gate sessions on password change, then issue a fresh one
+    await store.deleteTeacherSessionsForTeacher(req.teacher.id);
     await store.deleteOwnerGateSessionsForTeacher(req.teacher.id);
+    clearOwnerGateCookie(req, res);
     const refreshed = await store.findTeacherById(req.teacher.id);
-    const token = refreshed ? issueTeacherToken(refreshed) : null;
-    res.json({ ok: true, token, message: 'Password updated successfully.' });
+    if (refreshed) {
+      await issueTeacherSession(req, res, refreshed);
+    }
+    await store.writeAuditLog({
+      actorId: req.teacher.id,
+      action: 'password_changed',
+      targetId: req.teacher.id,
+    });
+    res.json({ ok: true, message: 'Password updated successfully.' });
+  })
+);
+
+app.post(
+  '/api/auth/account/delete-code',
+  authRateLimit,
+  requireTeacher,
+  asyncHandler(async (req, res) => {
+    const throttle = await checkEmailSendThrottle('delete-account', req.teacher.email);
+    if (!throttle.allowed) {
+      res.setHeader('Retry-After', String(throttle.retryAfterSec));
+      return res.status(429).json({ error: throttle.error });
+    }
+    const { code } = await store.setAccountDeleteOtp(req.teacher.id);
+    try {
+      const delivery = await sendAccountDeletionCodeEmail({
+        to: req.teacher.email,
+        name: req.teacher.name,
+        code,
+        expiresInMinutes: 10,
+      });
+      if (!delivery.delivered && IS_PRODUCTION) {
+        return res.status(503).json({
+          error: 'Email verification service is temporarily unavailable. Please try again shortly.',
+        });
+      }
+      res.json({
+        ok: true,
+        delivered: delivery.delivered,
+        message: delivery.delivered
+          ? `A 6-digit confirmation code has been sent to ${req.teacher.email}.`
+          : 'A 6-digit deletion code was logged in the development server terminal.',
+      });
+    } catch (err) {
+      console.error('[DELETE ACCOUNT MAIL ERROR]', IS_PRODUCTION ? err?.message : err);
+      return res.status(502).json({
+        error: 'Could not send the confirmation email. Please try again shortly.',
+      });
+    }
   })
 );
 
@@ -1273,13 +1469,55 @@ app.delete(
   authRateLimit,
   requireTeacher,
   asyncHandler(async (req, res) => {
-    const { confirmation } = req.body || {};
+    const { confirmation, currentPassword, verificationCode } = req.body || {};
     if (String(confirmation || '').trim().toUpperCase() !== 'DELETE') {
       return res.status(400).json({
         error: 'Please type DELETE to permanently confirm account deletion.',
       });
     }
+
+    const delLockKey = `del:${req.teacher.id}`;
+    const lockSec = await checkAccountLockout(delLockKey);
+    if (lockSec) {
+      res.setHeader('Retry-After', String(lockSec));
+      return res.status(429).json({
+        error: 'Too many failed verification attempts. Please wait 15 minutes before retrying.',
+      });
+    }
+
+    const cleanCode = typeof verificationCode === 'string' ? verificationCode.replace(/\D/g, '').trim() : '';
+    if (cleanCode) {
+      const otpCheck = await store.verifyAndConsumeAccountDeleteOtp(req.teacher.id, cleanCode);
+      if (!otpCheck.ok) {
+        await recordAccountFailure(delLockKey);
+        return res.status(401).json({ error: otpCheck.error });
+      }
+    } else if (req.teacher.hasPassword !== false) {
+      if (typeof currentPassword !== 'string' || !currentPassword) {
+        return res.status(400).json({
+          error: 'Enter your current password (or request an email confirmation code) to permanently delete your account.',
+        });
+      }
+      if (!verifyPassword(currentPassword, req.teacher.passwordHash)) {
+        await recordAccountFailure(delLockKey);
+        return res.status(401).json({ error: 'Current password is incorrect.' });
+      }
+    } else {
+      return res.status(400).json({
+        error: 'Please request and enter the 6-digit email confirmation code to delete your Google-linked account.',
+      });
+    }
+
+    await clearAccountLockout(delLockKey);
+    const deletedTeacherId = req.teacher.id;
     await store.deleteTeacher(req.teacher.id, req.teacher.email);
+    clearTeacherSessionCookie(req, res);
+    clearOwnerGateCookie(req, res);
+    await store.writeAuditLog({
+      actorId: deletedTeacherId,
+      action: 'account_deleted',
+      targetId: deletedTeacherId,
+    });
     res.json({ ok: true, message: 'Your account and all associated data have been permanently deleted.' });
   })
 );
@@ -1337,10 +1575,16 @@ app.post(
   '/api/auth/forgot-password',
   authRateLimit,
   asyncHandler(async (req, res) => {
+    const startMs = Date.now();
     const { email } = req.body || {};
     const cleanEmail = sanitizeText(email, 254).toLowerCase();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ error: 'Please enter a valid account email address.' });
+    }
+    const throttle = await checkEmailSendThrottle('reset', cleanEmail);
+    if (!throttle.allowed) {
+      res.setHeader('Retry-After', String(throttle.retryAfterSec));
+      return res.status(429).json({ error: throttle.error });
     }
     const genericResetMessage =
       'If an AttendQR account is associated with that email, a 15-minute 6-digit reset code has been sent.';
@@ -1351,6 +1595,7 @@ app.post(
           error: 'Email delivery service is temporarily unavailable. Please try again shortly.',
         });
       }
+      await equalizeResponseDelay(startMs);
       return res.json({
         ok: true,
         message: genericResetMessage,
@@ -1372,6 +1617,7 @@ app.post(
         });
       }
 
+      await equalizeResponseDelay(startMs);
       res.json({
         ok: true,
         message: delivery.delivered
@@ -1461,6 +1707,13 @@ app.post(
     }
     await clearAccountLockout(`reset:${cleanEmail}`);
     await clearAccountLockout(cleanEmail);
+    if (result.teacher?.id) {
+      await store.writeAuditLog({
+        actorId: result.teacher.id,
+        action: 'password_reset',
+        targetId: result.teacher.id,
+      });
+    }
     res.json({ ok: true, message: 'Password has been reset. You may now sign in.' });
   })
 );
@@ -1478,15 +1731,8 @@ function getTrustedBillingCallbackUrl(req) {
         return `${parsed.origin}/billing`;
       }
     } catch {
-      // Fall through to verified request origin
+      // Fall through to verified host
     }
-  }
-
-  const reqHeaderOrigin =
-    typeof req.headers.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : '';
-  const sameOrigin = getRequestOrigin(req);
-  if (reqHeaderOrigin && (reqHeaderOrigin === sameOrigin || ALLOWED_ORIGINS.has(reqHeaderOrigin))) {
-    return `${reqHeaderOrigin}/billing`;
   }
 
   if (IS_VERCEL) {
@@ -1497,6 +1743,13 @@ function getTrustedBillingCallbackUrl(req) {
     if (vercelProdHost && /^[a-z0-9.-]+$/i.test(vercelProdHost)) {
       return `https://${vercelProdHost}/billing`;
     }
+  }
+
+  const reqHeaderOrigin =
+    typeof req.headers.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : '';
+  const sameOrigin = getRequestOrigin(req);
+  if (reqHeaderOrigin && (reqHeaderOrigin === sameOrigin || ALLOWED_ORIGINS.has(reqHeaderOrigin))) {
+    return `${reqHeaderOrigin}/billing`;
   }
 
   return `${sameOrigin}/billing`;
@@ -1869,10 +2122,10 @@ app.delete(
   })
 );
 
-// Live SSE stream for real-time attendance feed
+// Live SSE stream for real-time attendance feed (authenticated via HttpOnly session cookie)
 app.get(
   '/api/sessions/:id/stream',
-  requireTeacherQueryAllowed,
+  requireTeacher,
   requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const session = await store.getSessionById(req.params.id);
@@ -2196,7 +2449,7 @@ app.post(
       });
       if (existingDevice) {
         return res.status(409).json({
-          error: `This device already submitted attendance for ${existingDevice.studentName} (${existingDevice.studentId}).`,
+          error: 'This device has already been used to submit attendance for this session.',
           code: 'DEVICE_ALREADY_USED',
         });
       }
@@ -2239,9 +2492,15 @@ app.post(
   '/api/public/checkin',
   checkinRateLimit,
   asyncHandler(async (req, res) => {
-    const { ticketId, studentId, studentName, deviceId, coords } = req.body || {};
+    const { ticketId, studentId, studentName, deviceId, coords, consentAccepted } = req.body || {};
     const cleanStudentId = sanitizeText(studentId, 40);
     const cleanStudentName = sanitizeText(studentName, 100);
+
+    if (consentAccepted !== true) {
+      return res.status(400).json({
+        error: 'Please review and confirm your privacy consent before submitting attendance.',
+      });
+    }
 
     if (!cleanStudentId || !cleanStudentName) {
       return res.status(400).json({ error: 'Please enter both your Student ID and Full Name.' });
@@ -2295,17 +2554,46 @@ app.post(
       const distance = haversineDistanceMeters(session.geoLock.lat, session.geoLock.lng, lat, lng);
       const rawAccuracy = Number(coords?.accuracy);
       const accuracyAllowance =
-        Number.isFinite(rawAccuracy) && rawAccuracy > 0
-          ? Math.min(100, Math.round(rawAccuracy * 0.5))
+        Number.isFinite(rawAccuracy) && rawAccuracy > 0 && rawAccuracy <= 200
+          ? Math.min(75, Math.round(rawAccuracy * 0.4))
           : 0;
       const effectiveLimit = session.geoLock.radiusMeters + accuracyAllowance;
       if (distance > effectiveLimit) {
+        // Cap failed geo probes per ticket (max 2) and never disclose exact meter distance
+        // so remote callers cannot trilaterate the classroom coordinates.
+        const geoFail = await store.recordClaimTicketGeoFailure(ticketId, 2);
         return res.status(403).json({
-          error: `Your location is ${Math.round(distance)}m from the classroom (limit: ${session.geoLock.radiusMeters}m). If you are physically in class, ask your instructor to verify or disable the room GPS pin.`,
-          code: 'OUTSIDE_CLASSROOM_GPS',
+          error: geoFail.burned
+            ? 'Location check failed: your device appears to be outside the classroom area. Move closer or ask your instructor to verify the room GPS pin, then scan the live QR code again.'
+            : 'Location check failed: your device appears to be outside the classroom area. Move near a window, enable Precise Location, and retry.',
+          code: geoFail.burned ? 'TICKET_USED' : 'OUTSIDE_CLASSROOM_GPS',
         });
       }
     }
+
+    const buildAlreadyRecordedResponse = (existing, cls) => {
+      const isSameDevice = Boolean(
+        (existing.deviceCookieId && deviceCookieId && existing.deviceCookieId === deviceCookieId) ||
+          (existing.deviceId && deviceId && existing.deviceId === deviceId)
+      );
+      return {
+        alreadyCheckedIn: true,
+        message: 'Attendance for this Student ID has already been recorded for this session.',
+        record: isSameDevice
+          ? sanitizePublicRecord(existing)
+          : {
+              studentId: cleanStudentId,
+              studentName: null,
+              status: null,
+              checkedInAt: null,
+            },
+        classInfo: {
+          code: cls?.code || '',
+          name: cls?.name || '',
+          title: session.title,
+        },
+      };
+    };
 
     // Atomically burn the single-use ticket before inserting to prevent concurrent reuse
     const burned = await store.burnClaimTicket(ticketId);
@@ -2315,16 +2603,7 @@ app.post(
       const already = existingRecords.find((r) => r.studentId.toUpperCase() === normalized);
       if (already) {
         const cls = await store.getClassById(session.classId);
-        return res.status(200).json({
-          alreadyCheckedIn: true,
-          message: 'Your attendance was already recorded for this session.',
-          record: sanitizeRecord(already),
-          classInfo: {
-            code: cls?.code || '',
-            name: cls?.name || '',
-            title: session.title,
-          },
-        });
+        return res.status(200).json(buildAlreadyRecordedResponse(already, cls));
       }
       return res.status(403).json({
         error: 'This QR scan has already been used.',
@@ -2345,35 +2624,27 @@ app.post(
     const cls = await store.getClassById(session.classId);
 
     if (result.error === 'ALREADY_CHECKED_IN') {
-      return res.status(200).json({
-        alreadyCheckedIn: true,
-        message: 'Your attendance was already recorded for this session.',
-        record: sanitizeRecord(result.existing),
-        classInfo: {
-          code: cls?.code || '',
-          name: cls?.name || '',
-          title: session.title,
-        },
-      });
+      return res.status(200).json(buildAlreadyRecordedResponse(result.existing, cls));
     }
 
     if (result.error === 'DEVICE_ALREADY_USED') {
       return res.status(409).json({
-        error: `This device already submitted attendance for ${result.existing.studentName} (${result.existing.studentId}).`,
+        error: 'This device has already been used to submit attendance for this session.',
         code: 'DEVICE_ALREADY_USED',
       });
     }
 
-    const safeRecord = sanitizeRecord(result.record);
-    broadcastSessionEvent(session.id, 'checkin', safeRecord);
+    const safeTeacherRecord = sanitizeRecord(result.record);
+    broadcastSessionEvent(session.id, 'checkin', safeTeacherRecord);
 
+    const safePublicRecord = sanitizePublicRecord(result.record);
     res.status(201).json({
       alreadyCheckedIn: false,
       message:
-        safeRecord.status === 'late'
+        safePublicRecord.status === 'late'
           ? 'Your attendance has been recorded (marked late).'
           : 'Your attendance has been recorded.',
-      record: safeRecord,
+      record: safePublicRecord,
       classInfo: {
         code: cls?.code || '',
         name: cls?.name || '',

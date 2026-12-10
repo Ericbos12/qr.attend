@@ -16,6 +16,7 @@ export default function StudentCheckIn({ onGoHome }) {
   const [studentId, setStudentId] = useState(saved?.studentId || '');
   const [studentName, setStudentName] = useState(saved?.studentName || '');
   const [hasSavedProfile, setHasSavedProfile] = useState(Boolean(saved?.studentId || saved?.studentName));
+  const [rememberProfile, setRememberProfile] = useState(Boolean(saved?.studentId || saved?.studentName));
   const [studentConsent, setStudentConsent] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
 
@@ -123,12 +124,19 @@ export default function StudentCheckIn({ onGoHome }) {
         studentName: studentName.trim(),
         deviceId,
         coords,
+        consentAccepted: studentConsent,
       });
 
-      saveStudentProfile({
-        studentId: studentId.trim(),
-        studentName: studentName.trim(),
-      });
+      if (rememberProfile) {
+        saveStudentProfile({
+          studentId: studentId.trim(),
+          studentName: studentName.trim(),
+        });
+        setHasSavedProfile(true);
+      } else {
+        clearStudentProfile();
+        setHasSavedProfile(false);
+      }
       setReceipt(data);
     } catch (err) {
       setError(err.message);
@@ -203,26 +211,32 @@ export default function StudentCheckIn({ onGoHome }) {
                   <span className="mono">{receipt.classInfo?.code}</span> — {receipt.classInfo?.name}
                 </span>
               </div>
-              <div className="receipt-row">
-                <span style={{ color: 'var(--ink-muted)' }}>Student Name</span>
-                <span style={{ fontWeight: 600 }}>{receipt.record?.studentName}</span>
-              </div>
+              {receipt.record?.studentName && (
+                <div className="receipt-row">
+                  <span style={{ color: 'var(--ink-muted)' }}>Student Name</span>
+                  <span style={{ fontWeight: 600 }}>{receipt.record.studentName}</span>
+                </div>
+              )}
               <div className="receipt-row">
                 <span style={{ color: 'var(--ink-muted)' }}>Student ID</span>
                 <span className="mono" style={{ fontWeight: 600 }}>
                   {receipt.record?.studentId}
                 </span>
               </div>
-              <div className="receipt-row">
-                <span style={{ color: 'var(--ink-muted)' }}>Status</span>
-                <span className={receipt.record?.status === 'late' ? 'badge-late' : 'badge-present'}>
-                  {receipt.record?.status === 'late' ? 'Late' : 'Present'}
-                </span>
-              </div>
-              <div className="receipt-row">
-                <span style={{ color: 'var(--ink-muted)' }}>Recorded At</span>
-                <span className="mono">{new Date(receipt.record?.checkedInAt).toLocaleTimeString()}</span>
-              </div>
+              {receipt.record?.status && (
+                <div className="receipt-row">
+                  <span style={{ color: 'var(--ink-muted)' }}>Status</span>
+                  <span className={receipt.record.status === 'late' ? 'badge-late' : 'badge-present'}>
+                    {receipt.record.status === 'late' ? 'Late' : 'Present'}
+                  </span>
+                </div>
+              )}
+              {receipt.record?.checkedInAt && (
+                <div className="receipt-row">
+                  <span style={{ color: 'var(--ink-muted)' }}>Recorded At</span>
+                  <span className="mono">{new Date(receipt.record.checkedInAt).toLocaleTimeString()}</span>
+                </div>
+              )}
             </div>
 
             <p style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
@@ -310,6 +324,16 @@ export default function StudentCheckIn({ onGoHome }) {
                   autoComplete="name"
                 />
               </div>
+
+              <label htmlFor="student-remember" className="auth-consent-row" style={{ marginBottom: 8 }}>
+                <input
+                  id="student-remember"
+                  type="checkbox"
+                  checked={rememberProfile}
+                  onChange={(e) => setRememberProfile(e.target.checked)}
+                />
+                <span>Remember my Student ID and name on this device (skip on shared phones).</span>
+              </label>
 
               <label htmlFor="student-consent" className="auth-consent-row">
                 <input

@@ -12,7 +12,7 @@ import {
   QrCode,
   ShieldCheck,
 } from 'lucide-react';
-import { api, setAuthToken } from '../api';
+import { api } from '../api';
 import { evaluatePassword } from '../passwordPolicy';
 import BrandLogo from './BrandLogo';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
@@ -665,7 +665,6 @@ export default function LoginView({
     try {
       if (mode === 'login') {
         const data = await api.login(email, password);
-        setAuthToken(data.token);
         onAuthenticated(data.teacher, { isNewAccount: false });
       } else {
         const data = await api.register(fullName, email, password, consentAccepted);
@@ -692,7 +691,6 @@ export default function LoginView({
     setLoading(true);
     try {
       const data = await api.verifyRegister(email, clean);
-      setAuthToken(data.token);
       onAuthenticated(data.teacher, { isNewAccount: true });
     } catch (err) {
       setSignupCode('');

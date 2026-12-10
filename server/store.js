@@ -1,13 +1,18 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { hashPassword, sanitizeText, sanitizeMultilineText } from './auth.js';
+import { hashPassword, hashOtpCode, safeEqualStrings, sanitizeText, sanitizeMultilineText } from './auth.js';
 import { initDatabase, getDb, getLegacyJsonPath } from './db.js';
 
 const RESET_TTL_MS = 15 * 60 * 1000;
 const SIGNUP_CODE_TTL_MS = 15 * 60 * 1000;
 const SIGNUP_MAX_ATTEMPTS = 5;
+const DELETE_OTP_TTL_MS = 10 * 60 * 1000;
+const DELETE_OTP_MAX_ATTEMPTS = 5;
+const CLEANUP_THROTTLE_MS = 5 * 60 * 1000;
+let lastCleanupAtMs = 0;
 export const FREE_TRIAL_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const VALID_DEVICE_ID_RE = /^dev_[A-Za-z0-9_-]{12,64}$/;
 
 export function computeTeacherBilling(teacher, { isOwner = false, nowMs = Date.now() } = {}) {
   const trialEndsAt = teacher?.trialEndsAt || null;
@@ -97,6 +102,7 @@ function mapTeacher(row) {
     email: row.email,
     role: row.role || 'admin',
     passwordHash: row.password_hash,
+    hasPassword: row.has_password === undefined || row.has_password === null ? true : Boolean(row.has_password),
     createdAt: row.created_at,
     lastSeenAt: row.last_seen_at || null,
     trialEndsAt: row.trial_ends_at || null,
@@ -185,9 +191,8 @@ function mapRecord(row) {
   };
 }
 
-function hashResetCode(code) {
-  const normalized = String(code || '').replace(/\D/g, '');
-  return crypto.createHash('sha256').update(normalized).digest('hex');
+function hashResetCode(teacherId, code) {
+  return hashOtpCode('reset', teacherId, code);
 }
 
 function generateResetCode() {
@@ -291,7 +296,7 @@ async function migrateLegacyJsonIfAvailable(db) {
             r.status === 'late' ? 'late' : 'present',
             r.deviceId || '',
             r.deviceCookieId || '',
-            r.clientIp || '',
+            '',
             r.method || 'qr',
             r.note || '',
             r.checkedInAt || new Date().toISOString(),
@@ -356,7 +361,7 @@ export const store = {
     return mapTeacher(row);
   },
 
-  async createTeacher({ name, email, password }) {
+  async createTeacher({ name, email, password, hasPassword = true }) {
     const nowMs = Date.now();
     const teacher = {
       id: `teacher_${crypto.randomBytes(6).toString('hex')}`,
@@ -364,20 +369,22 @@ export const store = {
       email: sanitizeText(email, 254).toLowerCase(),
       role: 'admin',
       passwordHash: hashPassword(password),
+      hasPassword: Boolean(hasPassword),
       createdAt: new Date(nowMs).toISOString(),
       trialEndsAt: new Date(nowMs + FREE_TRIAL_DAYS * DAY_MS).toISOString(),
       subscriptionEndsAt: null,
       subscriptionPlan: null,
     };
     await getDb().execute(
-      `INSERT INTO teachers (id, name, email, role, password_hash, created_at, trial_ends_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO teachers (id, name, email, role, password_hash, has_password, created_at, trial_ends_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         teacher.id,
         teacher.name,
         teacher.email,
         teacher.role,
         teacher.passwordHash,
+        teacher.hasPassword ? 1 : 0,
         teacher.createdAt,
         teacher.trialEndsAt,
       ]
@@ -390,10 +397,15 @@ export const store = {
     const cleanName = sanitizeText(name, 100);
     const passwordHash = hashPassword(password);
     const code = String(crypto.randomInt(100000, 1000000));
-    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+    const codeHash = hashOtpCode('signup', normalizedEmail, code);
     const now = Date.now();
     const createdAt = new Date(now).toISOString();
     const expiresAt = new Date(now + SIGNUP_CODE_TTL_MS).toISOString();
+
+    await getDb().execute(
+      `DELETE FROM email_verifications WHERE expires_at < ?`,
+      [createdAt]
+    );
 
     await getDb().execute(
       `INSERT INTO email_verifications (email, name, password_hash, code_hash, attempts, expires_at, created_at)
@@ -418,7 +430,8 @@ export const store = {
       return { ok: false, error: 'Please enter the 6-digit verification code sent to your email.' };
     }
 
-    const row = await getDb().queryOne(
+    const db = getDb();
+    const row = await db.queryOne(
       `SELECT * FROM email_verifications WHERE email = ?`,
       [normalizedEmail]
     );
@@ -427,40 +440,45 @@ export const store = {
     }
 
     if (Date.now() > Date.parse(row.expires_at)) {
-      await getDb().execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
+      await db.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
       return { ok: false, error: 'Verification code has expired. Please request a new code.' };
     }
 
     if (Number(row.attempts || 0) >= SIGNUP_MAX_ATTEMPTS) {
-      await getDb().execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
+      await db.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
       return { ok: false, error: 'Too many incorrect attempts. Please request a new verification code.' };
     }
 
-    const submittedHash = crypto.createHash('sha256').update(cleanCode).digest();
-    const storedHash = Buffer.from(row.code_hash, 'hex');
-    const matches =
-      submittedHash.length === storedHash.length &&
-      crypto.timingSafeEqual(submittedHash, storedHash);
+    const submittedHash = hashOtpCode('signup', normalizedEmail, cleanCode);
+    const matches = safeEqualStrings(submittedHash, String(row.code_hash || ''));
 
     if (!matches) {
-      const nextAttempts = Number(row.attempts || 0) + 1;
-      await getDb().execute(
-        `UPDATE email_verifications SET attempts = ? WHERE email = ?`,
-        [nextAttempts, normalizedEmail]
+      await db.execute(
+        `UPDATE email_verifications SET attempts = attempts + 1 WHERE email = ?`,
+        [normalizedEmail]
       );
+      const updated = await db.queryOne(
+        `SELECT attempts FROM email_verifications WHERE email = ?`,
+        [normalizedEmail]
+      );
+      const nextAttempts = Number(updated?.attempts || SIGNUP_MAX_ATTEMPTS);
+      if (nextAttempts >= SIGNUP_MAX_ATTEMPTS) {
+        await db.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
+        return {
+          ok: false,
+          error: 'Too many incorrect attempts. Please request a new verification code.',
+        };
+      }
       const remaining = SIGNUP_MAX_ATTEMPTS - nextAttempts;
       return {
         ok: false,
-        error:
-          remaining > 0
-            ? `Incorrect verification code. ${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} remaining.`
-            : 'Too many incorrect attempts. Please request a new verification code.',
+        error: `Incorrect verification code. ${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} remaining.`,
       };
     }
 
     const existing = await this.findTeacherByEmail(normalizedEmail);
     if (existing) {
-      await getDb().execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
+      await db.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
       return { ok: false, status: 409, error: 'An administrator account with this email already exists.' };
     }
 
@@ -471,16 +489,17 @@ export const store = {
       email: normalizedEmail,
       role: 'admin',
       passwordHash: row.password_hash,
+      hasPassword: true,
       createdAt: new Date(nowMs).toISOString(),
       trialEndsAt: new Date(nowMs + FREE_TRIAL_DAYS * DAY_MS).toISOString(),
       subscriptionEndsAt: null,
       subscriptionPlan: null,
     };
 
-    await getDb().transaction(async (tx) => {
+    await db.transaction(async (tx) => {
       await tx.execute(
-        `INSERT INTO teachers (id, name, email, role, password_hash, created_at, trial_ends_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO teachers (id, name, email, role, password_hash, has_password, created_at, trial_ends_at)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
         [
           teacher.id,
           teacher.name,
@@ -500,7 +519,7 @@ export const store = {
   async updateTeacherPassword(teacherId, newPassword) {
     const passwordHash = hashPassword(newPassword);
     const { changes } = await getDb().execute(
-      `UPDATE teachers SET password_hash = ? WHERE id = ?`,
+      `UPDATE teachers SET password_hash = ?, has_password = 1 WHERE id = ?`,
       [passwordHash, teacherId]
     );
     return changes > 0;
@@ -510,11 +529,24 @@ export const store = {
     const normalizedEmail = String(email || '').trim().toLowerCase();
     let deleted = false;
     await getDb().transaction(async (tx) => {
+      if (normalizedEmail) {
+        await tx.execute(
+          `DELETE FROM support_reports WHERE teacher_id = ? OR LOWER(sender_email) = LOWER(?)`,
+          [teacherId, normalizedEmail]
+        );
+        await tx.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
+        await tx.execute(
+          `DELETE FROM account_lockouts WHERE lock_key IN (?, ?, ?)`,
+          [normalizedEmail, `reset:${normalizedEmail}`, `del:${teacherId}`]
+        );
+      } else {
+        await tx.execute(`DELETE FROM support_reports WHERE teacher_id = ?`, [teacherId]);
+        await tx.execute(`DELETE FROM account_lockouts WHERE lock_key = ?`, [`del:${teacherId}`]);
+      }
+      await tx.execute(`DELETE FROM teacher_sessions WHERE teacher_id = ?`, [teacherId]);
+      await tx.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
       const res = await tx.execute(`DELETE FROM teachers WHERE id = ?`, [teacherId]);
       deleted = res.changes > 0;
-      if (normalizedEmail) {
-        await tx.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
-      }
     });
     return deleted;
   },
@@ -549,13 +581,16 @@ export const store = {
 
   async createPasswordResetToken(teacherId) {
     const code = generateResetCode();
-    const tokenHash = hashResetCode(code);
+    const tokenHash = hashResetCode(teacherId, code);
     const now = Date.now();
     const createdAt = new Date(now).toISOString();
     const expiresAt = new Date(now + RESET_TTL_MS).toISOString();
 
     await getDb().transaction(async (tx) => {
-      await tx.execute(`DELETE FROM password_resets WHERE teacher_id = ?`, [teacherId]);
+      await tx.execute(
+        `DELETE FROM password_resets WHERE teacher_id = ? OR used_at IS NOT NULL OR expires_at < ?`,
+        [teacherId, createdAt]
+      );
       await tx.execute(
         `INSERT INTO password_resets (token_hash, teacher_id, expires_at, used_at, created_at)
          VALUES (?, ?, ?, NULL, ?)`,
@@ -571,7 +606,7 @@ export const store = {
     if (!teacher) {
       return { ok: false, error: 'Invalid or expired reset code.' };
     }
-    const tokenHash = hashResetCode(code);
+    const tokenHash = hashResetCode(teacher.id, code);
     const row = await getDb().queryOne(
       `SELECT * FROM password_resets WHERE token_hash = ? AND teacher_id = ?`,
       [tokenHash, teacher.id]
@@ -587,7 +622,7 @@ export const store = {
     if (!teacher) {
       return { ok: false, error: 'Invalid or expired reset code.' };
     }
-    const tokenHash = hashResetCode(code);
+    const tokenHash = hashResetCode(teacher.id, code);
     const row = await getDb().queryOne(
       `SELECT * FROM password_resets WHERE token_hash = ? AND teacher_id = ?`,
       [tokenHash, teacher.id]
@@ -604,11 +639,15 @@ export const store = {
         [nowIso, tokenHash]
       );
       await tx.execute(
-        `UPDATE teachers SET password_hash = ? WHERE id = ?`,
+        `UPDATE teachers SET password_hash = ?, has_password = 1 WHERE id = ?`,
         [newHash, teacher.id]
       );
       await tx.execute(
         `DELETE FROM owner_gate_sessions WHERE teacher_id = ?`,
+        [teacher.id]
+      );
+      await tx.execute(
+        `DELETE FROM teacher_sessions WHERE teacher_id = ?`,
         [teacher.id]
       );
     });
@@ -963,9 +1002,12 @@ export const store = {
     const conditions = [];
     const params = [sessionId];
 
-    if (deviceId) {
+    const cleanDeviceId = typeof deviceId === 'string' && VALID_DEVICE_ID_RE.test(deviceId.trim())
+      ? deviceId.trim()
+      : '';
+    if (cleanDeviceId) {
       conditions.push('device_id = ?');
-      params.push(deviceId);
+      params.push(cleanDeviceId);
     }
     if (deviceCookieId) {
       conditions.push('device_cookie_id = ?');
@@ -1583,6 +1625,28 @@ export const store = {
     return changes > 0;
   },
 
+  async recordClaimTicketGeoFailure(ticketId, maxFailures = 2) {
+    if (typeof ticketId !== 'string' || !ticketId) return { burned: true, failures: maxFailures };
+    const db = getDb();
+    await db.execute(
+      `UPDATE claim_tickets SET geo_failures = geo_failures + 1 WHERE ticket_id = ? AND used_at IS NULL`,
+      [ticketId]
+    );
+    const row = await db.queryOne(
+      `SELECT geo_failures, used_at FROM claim_tickets WHERE ticket_id = ?`,
+      [ticketId]
+    );
+    const failures = Number(row?.geo_failures || maxFailures);
+    if (!row || row.used_at || failures >= maxFailures) {
+      await db.execute(
+        `UPDATE claim_tickets SET used_at = ? WHERE ticket_id = ? AND used_at IS NULL`,
+        [new Date().toISOString(), ticketId]
+      );
+      return { burned: true, failures };
+    }
+    return { burned: false, failures };
+  },
+
   // ==========================================
   // DB-BACKED OWNER 2FA OTP & GATE SESSIONS
   // ==========================================
@@ -1627,24 +1691,27 @@ export const store = {
   },
 
   async recordOwnerOtpFailure({ maxAttempts = 5, lockoutMs = 15 * 60 * 1000 } = {}) {
-    const state = await this.getOwnerOtpState();
-    const nextAttempts = (state?.attempts || 0) + 1;
     const now = Date.now();
-    if (nextAttempts >= maxAttempts) {
-      const lockedUntilIso = new Date(now + lockoutMs).toISOString();
-      await getDb().execute(
-        `UPDATE owner_otps
-         SET code_hash = '', attempts = 0, expires_at = '', locked_until = ?, updated_at = ?
-         WHERE id = ?`,
-        [lockedUntilIso, new Date(now).toISOString(), 'singleton']
+    const nowIso = new Date(now).toISOString();
+    return getDb().transaction(async (tx) => {
+      await tx.execute(
+        `UPDATE owner_otps SET attempts = attempts + 1, updated_at = ? WHERE id = ?`,
+        [nowIso, 'singleton']
       );
-      return { locked: true, remaining: 0 };
-    }
-    await getDb().execute(
-      `UPDATE owner_otps SET attempts = ?, updated_at = ? WHERE id = ?`,
-      [nextAttempts, new Date(now).toISOString(), 'singleton']
-    );
-    return { locked: false, remaining: maxAttempts - nextAttempts };
+      const row = await tx.queryOne(`SELECT attempts FROM owner_otps WHERE id = ?`, ['singleton']);
+      const nextAttempts = Number(row?.attempts || maxAttempts);
+      if (nextAttempts >= maxAttempts) {
+        const lockedUntilIso = new Date(now + lockoutMs).toISOString();
+        await tx.execute(
+          `UPDATE owner_otps
+           SET code_hash = '', attempts = 0, expires_at = '', locked_until = ?, updated_at = ?
+           WHERE id = ?`,
+          [lockedUntilIso, nowIso, 'singleton']
+        );
+        return { locked: true, remaining: 0 };
+      }
+      return { locked: false, remaining: maxAttempts - nextAttempts };
+    });
   },
 
   async createOwnerGateSession({ nonce, teacherId, pwv, expiresAtMs }) {
@@ -1707,26 +1774,16 @@ export const store = {
     if (!key) return;
     const db = getDb();
     const now = Date.now();
-    const existing = await db.queryOne(
-      `SELECT failures, reset_at FROM account_lockouts WHERE lock_key = ?`,
-      [key]
-    );
-    const existingReset = existing?.reset_at ? Date.parse(existing.reset_at) : 0;
-    const nextFailures = existing && Number.isFinite(existingReset) && now <= existingReset
-      ? Number(existing.failures || 0) + 1
-      : 1;
-    const nextResetIso =
-      existing && Number.isFinite(existingReset) && now <= existingReset
-        ? existing.reset_at
-        : new Date(now + windowMs).toISOString();
+    const nowIso = new Date(now).toISOString();
+    const nextResetIso = new Date(now + windowMs).toISOString();
 
     await db.execute(
       `INSERT INTO account_lockouts (lock_key, failures, reset_at)
-       VALUES (?, ?, ?)
+       VALUES (?, 1, ?)
        ON CONFLICT (lock_key) DO UPDATE SET
-         failures = EXCLUDED.failures,
-         reset_at = EXCLUDED.reset_at`,
-      [key, nextFailures, nextResetIso]
+         failures = CASE WHEN account_lockouts.reset_at <= ? THEN 1 ELSE account_lockouts.failures + 1 END,
+         reset_at = CASE WHEN account_lockouts.reset_at <= ? THEN ? ELSE account_lockouts.reset_at END`,
+      [key, nextResetIso, nowIso, nowIso, nextResetIso]
     );
   },
 
@@ -1734,6 +1791,195 @@ export const store = {
     const key = String(rawKey || '').trim().toLowerCase().slice(0, 300);
     if (!key) return;
     await getDb().execute(`DELETE FROM account_lockouts WHERE lock_key = ?`, [key]);
+  },
+
+  // ==========================================
+  // DB-BACKED REVOCABLE TEACHER SESSIONS
+  // ==========================================
+  async createTeacherSession({ teacherId, pwv, ttlMs = 7 * 24 * 60 * 60 * 1000 }) {
+    const db = getDb();
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    const expiresAt = now + ttlMs;
+    const expiresIso = new Date(expiresAt).toISOString();
+    const sessionId = `tsess_${crypto.randomBytes(24).toString('base64url')}`;
+
+    await db.execute(
+      `INSERT INTO teacher_sessions (session_id, teacher_id, pwv, created_at, expires_at, last_seen_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [sessionId, teacherId, pwv, nowIso, expiresIso, nowIso]
+    );
+    this.cleanupExpiredTransientData().catch(() => {});
+    return { sessionId, teacherId, pwv, expiresAt };
+  },
+
+  async getTeacherSession(sessionId) {
+    if (typeof sessionId !== 'string' || !/^tsess_[A-Za-z0-9_-]{32}$/.test(sessionId)) {
+      return null;
+    }
+    const row = await getDb().queryOne(
+      `SELECT * FROM teacher_sessions WHERE session_id = ?`,
+      [sessionId]
+    );
+    if (!row) return null;
+    const expiresAt = Date.parse(row.expires_at);
+    return {
+      sessionId: row.session_id,
+      teacherId: row.teacher_id,
+      pwv: row.pwv,
+      expiresAt: Number.isFinite(expiresAt) ? expiresAt : 0,
+    };
+  },
+
+  async deleteTeacherSession(sessionId) {
+    if (typeof sessionId !== 'string' || !sessionId) return;
+    await getDb().execute(`DELETE FROM teacher_sessions WHERE session_id = ?`, [sessionId]);
+  },
+
+  async deleteTeacherSessionsForTeacher(teacherId) {
+    if (!teacherId) return;
+    await getDb().execute(`DELETE FROM teacher_sessions WHERE teacher_id = ?`, [teacherId]);
+  },
+
+  // ==========================================
+  // ACCOUNT DELETION 2FA OTP
+  // ==========================================
+  async setAccountDeleteOtp(teacherId) {
+    const code = generateResetCode();
+    const codeHash = hashOtpCode('delete-account', teacherId, code);
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    const expiresIso = new Date(now + DELETE_OTP_TTL_MS).toISOString();
+    await getDb().execute(
+      `INSERT INTO account_delete_otps (teacher_id, code_hash, attempts, expires_at, created_at)
+       VALUES (?, ?, 0, ?, ?)
+       ON CONFLICT (teacher_id) DO UPDATE SET
+         code_hash = EXCLUDED.code_hash,
+         attempts = 0,
+         expires_at = EXCLUDED.expires_at,
+         created_at = EXCLUDED.created_at`,
+      [teacherId, codeHash, expiresIso, nowIso]
+    );
+    return { code, expiresAt: expiresIso };
+  },
+
+  async verifyAndConsumeAccountDeleteOtp(teacherId, code) {
+    const cleanCode = String(code || '').replace(/\D/g, '').trim();
+    if (cleanCode.length !== 6) {
+      return { ok: false, error: 'Enter the 6-digit confirmation code sent to your email.' };
+    }
+    const db = getDb();
+    const row = await db.queryOne(
+      `SELECT * FROM account_delete_otps WHERE teacher_id = ?`,
+      [teacherId]
+    );
+    if (!row) {
+      return { ok: false, error: 'No deletion code found. Please request a fresh code.' };
+    }
+    if (Date.now() > Date.parse(row.expires_at)) {
+      await db.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
+      return { ok: false, error: 'Deletion code expired. Please request a new code.' };
+    }
+    if (Number(row.attempts || 0) >= DELETE_OTP_MAX_ATTEMPTS) {
+      await db.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
+      return { ok: false, error: 'Too many invalid attempts. Please request a new code.' };
+    }
+    const candidateHash = hashOtpCode('delete-account', teacherId, cleanCode);
+    if (!safeEqualStrings(candidateHash, String(row.code_hash || ''))) {
+      await db.execute(
+        `UPDATE account_delete_otps SET attempts = attempts + 1 WHERE teacher_id = ?`,
+        [teacherId]
+      );
+      const updated = await db.queryOne(
+        `SELECT attempts FROM account_delete_otps WHERE teacher_id = ?`,
+        [teacherId]
+      );
+      const attempts = Number(updated?.attempts || DELETE_OTP_MAX_ATTEMPTS);
+      if (attempts >= DELETE_OTP_MAX_ATTEMPTS) {
+        await db.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
+        return { ok: false, error: 'Too many invalid attempts. Please request a new code.' };
+      }
+      const remaining = DELETE_OTP_MAX_ATTEMPTS - attempts;
+      return {
+        ok: false,
+        error: `Invalid deletion code. ${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} left.`,
+      };
+    }
+    await db.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
+    return { ok: true };
+  },
+
+  // ==========================================
+  // DB-BACKED ATOMIC RATE LIMITER (SERVERLESS-SAFE)
+  // ==========================================
+  async consumeRateLimit(rawKey, { windowMs, maxRequests }) {
+    const key = String(rawKey || '').trim().toLowerCase().slice(0, 260);
+    if (!key) return { allowed: true, count: 0, retryAfterSec: 0 };
+    const db = getDb();
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    const nextResetIso = new Date(now + windowMs).toISOString();
+
+    await db.execute(
+      `INSERT INTO rate_limits (rate_key, count, reset_at)
+       VALUES (?, 1, ?)
+       ON CONFLICT (rate_key) DO UPDATE SET
+         count = CASE WHEN rate_limits.reset_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+         reset_at = CASE WHEN rate_limits.reset_at <= ? THEN ? ELSE rate_limits.reset_at END`,
+      [key, nextResetIso, nowIso, nowIso, nextResetIso]
+    );
+    const row = await db.queryOne(
+      `SELECT count, reset_at FROM rate_limits WHERE rate_key = ?`,
+      [key]
+    );
+    const count = Number(row?.count || 1);
+    const resetMs = row?.reset_at ? Date.parse(row.reset_at) : now + windowMs;
+    const retryAfterSec = Math.max(1, Math.ceil((resetMs - now) / 1000));
+    return {
+      allowed: count <= maxRequests,
+      count,
+      retryAfterSec,
+    };
+  },
+
+  // ==========================================
+  // TRANSIENT DATA CLEANUP & SECURITY AUDIT LOGS
+  // ==========================================
+  async cleanupExpiredTransientData({ force = false } = {}) {
+    const now = Date.now();
+    if (!force && now - lastCleanupAtMs < CLEANUP_THROTTLE_MS) return;
+    lastCleanupAtMs = now;
+    const nowIso = new Date(now).toISOString();
+    const db = getDb();
+    try {
+      await Promise.all([
+        db.execute(`DELETE FROM email_verifications WHERE expires_at < ?`, [nowIso]),
+        db.execute(`DELETE FROM password_resets WHERE expires_at < ? OR used_at IS NOT NULL`, [nowIso]),
+        db.execute(`DELETE FROM account_lockouts WHERE reset_at < ?`, [nowIso]),
+        db.execute(`DELETE FROM claim_tickets WHERE expires_at < ?`, [nowIso]),
+        db.execute(`DELETE FROM teacher_sessions WHERE expires_at < ?`, [nowIso]),
+        db.execute(`DELETE FROM owner_gate_sessions WHERE expires_at < ?`, [nowIso]),
+        db.execute(`DELETE FROM account_delete_otps WHERE expires_at < ?`, [nowIso]),
+        db.execute(`DELETE FROM rate_limits WHERE reset_at < ?`, [nowIso]),
+      ]);
+    } catch {
+      // Non-fatal background maintenance
+    }
+  },
+
+  async writeAuditLog({ actorId = null, action, targetId = null, metadata = {} }) {
+    try {
+      const id = `aud_${crypto.randomBytes(8).toString('hex')}`;
+      const cleanAction = sanitizeText(action, 80);
+      const safeMeta = JSON.stringify(metadata || {}).slice(0, 1000);
+      await getDb().execute(
+        `INSERT INTO audit_logs (id, actor_id, action, target_id, metadata_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [id, actorId, cleanAction, targetId, safeMeta, new Date().toISOString()]
+      );
+    } catch {
+      // Non-fatal audit insert
+    }
   },
 
   // ==========================================

@@ -20,8 +20,9 @@ import {
   Activity,
   CreditCard,
   Lock,
+  Mail,
 } from 'lucide-react';
-import { api, setAuthToken } from '../api';
+import { api } from '../api';
 import { evaluatePassword } from '../passwordPolicy';
 import { useFeedback } from './UiFeedback';
 import BrandLogo from './BrandLogo';
@@ -82,6 +83,12 @@ export default function AppShell({
   // Delete account modal
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteUseEmailCode, setDeleteUseEmailCode] = useState(false);
+  const [deleteOtpCode, setDeleteOtpCode] = useState('');
+  const [deleteCodeSent, setDeleteCodeSent] = useState(false);
+  const [sendingDeleteCode, setSendingDeleteCode] = useState(false);
+  const [deleteInfo, setDeleteInfo] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
 
@@ -137,10 +144,7 @@ export default function AppShell({
     }
     setPwSaving(true);
     try {
-      const res = await api.changePassword(pwForm.currentPassword, pwForm.newPassword);
-      if (res?.token) {
-        setAuthToken(res.token);
-      }
+      await api.changePassword(pwForm.currentPassword, pwForm.newPassword);
       toast('Password updated successfully', 'success');
       setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
       setShowPasswordModal(false);
@@ -167,6 +171,21 @@ export default function AppShell({
     }
   }
 
+  async function handleRequestDeleteCode() {
+    setDeleteError('');
+    setDeleteInfo('');
+    setSendingDeleteCode(true);
+    try {
+      const res = await api.requestAccountDeleteCode();
+      setDeleteCodeSent(true);
+      setDeleteInfo(res?.message || `Confirmation code sent to ${teacher?.email}.`);
+    } catch (err) {
+      setDeleteError(err.message || 'Could not send confirmation code.');
+    } finally {
+      setSendingDeleteCode(false);
+    }
+  }
+
   async function handleDeleteAccount(e) {
     e.preventDefault();
     setDeleteError('');
@@ -174,9 +193,22 @@ export default function AppShell({
       setDeleteError('Please type DELETE to confirm.');
       return;
     }
+    const mustUseCode = teacher?.hasPassword === false || deleteUseEmailCode;
+    if (mustUseCode && deleteOtpCode.replace(/\D/g, '').length !== 6) {
+      setDeleteError('Please enter the 6-digit confirmation code sent to your email.');
+      return;
+    }
+    if (!mustUseCode && !deletePassword) {
+      setDeleteError('Please enter your current password to confirm account deletion.');
+      return;
+    }
     setDeletingAccount(true);
     try {
-      await api.deleteAccount(deleteConfirmText);
+      await api.deleteAccount({
+        confirmation: deleteConfirmText,
+        currentPassword: mustUseCode ? '' : deletePassword,
+        verificationCode: mustUseCode ? deleteOtpCode.replace(/\D/g, '') : '',
+      });
       toast('Your account has been permanently deleted.', 'info');
       setShowDeleteModal(false);
       onLogout();
@@ -457,6 +489,11 @@ export default function AppShell({
                     onClick={() => {
                       setAccountOpen(false);
                       setDeleteConfirmText('');
+                      setDeletePassword('');
+                      setDeleteOtpCode('');
+                      setDeleteCodeSent(false);
+                      setDeleteUseEmailCode(teacher?.hasPassword === false);
+                      setDeleteInfo('');
                       setDeleteError('');
                       setShowDeleteModal(true);
                     }}
@@ -508,6 +545,23 @@ export default function AppShell({
 
             {pwError && <div className="alert alert-error">{pwError}</div>}
 
+            {teacher?.hasPassword === false ? (
+              <div>
+                <p style={{ fontSize: '0.86rem', color: 'var(--ink-muted)', lineHeight: 1.55, marginBottom: 18 }}>
+                  Your account was created with <strong>Google Sign-In</strong> and does not have a local password yet.
+                  To add a password, sign out and use <strong>Forgot password</strong> on the sign-in screen.
+                </p>
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => setShowPasswordModal(false)}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            ) : (
             <form onSubmit={handleChangePassword} autoComplete="on">
               <input
                 type="email"
@@ -606,6 +660,7 @@ export default function AppShell({
                 </button>
               </div>
             </form>
+            )}
           </div>
         </div>
       )}
@@ -728,9 +783,89 @@ export default function AppShell({
               </div>
             </div>
 
+            {deleteInfo && <div className="alert alert-info">{deleteInfo}</div>}
             {deleteError && <div className="alert alert-error">{deleteError}</div>}
 
             <form onSubmit={handleDeleteAccount}>
+              {teacher?.hasPassword !== false && !deleteUseEmailCode ? (
+                <div className="form-group">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <label htmlFor="delete-account-password" className="form-label" style={{ marginBottom: 0 }}>
+                      Current Password *
+                    </label>
+                    <button
+                      type="button"
+                      className="text-link-btn"
+                      style={{ fontSize: '0.76rem' }}
+                      onClick={() => {
+                        setDeleteUseEmailCode(true);
+                        setDeletePassword('');
+                        setDeleteError('');
+                      }}
+                    >
+                      Verify via email code instead
+                    </button>
+                  </div>
+                  <input
+                    id="delete-account-password"
+                    className="input"
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="Enter your current password"
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    required
+                    autoFocus
+                  />
+                </div>
+              ) : (
+                <div className="form-group">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <label htmlFor="delete-account-otp" className="form-label" style={{ marginBottom: 0 }}>
+                      Email Confirmation Code *
+                    </label>
+                    {teacher?.hasPassword !== false && (
+                      <button
+                        type="button"
+                        className="text-link-btn"
+                        style={{ fontSize: '0.76rem' }}
+                        onClick={() => {
+                          setDeleteUseEmailCode(false);
+                          setDeleteOtpCode('');
+                          setDeleteError('');
+                        }}
+                      >
+                        Use password instead
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <input
+                      id="delete-account-otp"
+                      className="input mono"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={6}
+                      placeholder="6-digit code"
+                      value={deleteOtpCode}
+                      onChange={(e) => setDeleteOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      style={{ flexShrink: 0 }}
+                      onClick={handleRequestDeleteCode}
+                      disabled={sendingDeleteCode}
+                    >
+                      <Mail size={13} aria-hidden="true" />
+                      <span>{sendingDeleteCode ? 'Sending...' : deleteCodeSent ? 'Resend' : 'Send code'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="form-group">
                 <label className="form-label">
                   Type <span className="mono">DELETE</span> to confirm
@@ -742,7 +877,6 @@ export default function AppShell({
                   value={deleteConfirmText}
                   onChange={(e) => setDeleteConfirmText(e.target.value)}
                   required
-                  autoFocus
                 />
               </div>
 
@@ -757,7 +891,13 @@ export default function AppShell({
                 <button
                   type="submit"
                   className="btn btn-danger-solid"
-                  disabled={deletingAccount || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                  disabled={
+                    deletingAccount ||
+                    deleteConfirmText.trim().toUpperCase() !== 'DELETE' ||
+                    (teacher?.hasPassword !== false && !deleteUseEmailCode
+                      ? !deletePassword
+                      : deleteOtpCode.replace(/\D/g, '').length !== 6)
+                  }
                 >
                   <Trash2 size={14} /> {deletingAccount ? 'Deleting...' : 'Permanently Delete'}
                 </button>

@@ -36,14 +36,20 @@ function PrivacyPolicyBody() {
           </strong>
         </li>
         <li>
-          <strong>Anti-fraud signals (minimized):</strong> A random device identifier prevents duplicate
-          check-ins from one phone. Student IP addresses are used strictly in memory for rate limiting and
-          are <strong>not</strong> stored in attendance records. If an instructor enables optional Classroom
-          GPS Radius, coordinates are checked once in memory at check-in and are never stored or tracked.
+          <strong>Anti-fraud signals, cookies &amp; optional GPS (minimized):</strong> We use strictly
+          necessary first-party <code>HttpOnly</code> cookies to keep instructors signed in securely,
+          protect the Owner 2FA gate and Google OAuth flow, and assign a random 30-day device identifier
+          that prevents duplicate check-ins from one phone. Students may optionally choose to save their
+          Student ID and full name locally in their own browser for faster check-ins (clearable anytime).
+          IP addresses are used strictly for rate limiting and are <strong>not</strong> stored in
+          attendance records. If an instructor enables optional Classroom GPS Radius, the classroom pin
+          is stored with that session while retained, whereas student GPS coordinates are verified once
+          in memory at check-in and are <strong>never stored or tracked</strong>.
         </li>
         <li>
-          <strong>Support reports:</strong> Only the subject and message you intentionally submit via
-          Report a Problem.
+          <strong>Operational presence &amp; support reports:</strong> Instructor accounts record a
+          lightweight last-active timestamp for platform reliability and operations, plus the subject
+          and message you intentionally submit via Report a Problem.
         </li>
       </ul>
 
@@ -94,8 +100,9 @@ function PrivacyPolicyBody() {
       <p>
         You have the right to access, correct, export (CSV), or permanently delete your data at any time.
         Instructors can edit or delete any course, session, or student entry directly, and can permanently
-        delete their entire account and all associated courses, attendance records, and in-app payment
-        history from the Account menu. Please note that Paystack may retain payment transaction records
+        delete their entire account and all associated courses, attendance records, support reports,
+        active sessions, and in-app payment history from the Account menu (protected by password or
+        email-code re-authentication). Please note that Paystack may retain payment transaction records
         independently as required by applicable financial and anti-fraud regulations.
       </p>
 

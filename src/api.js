@@ -1,4 +1,4 @@
-const TOKEN_KEY = 'attendqr_teacher_token';
+const LEGACY_TOKEN_KEY = 'attendqr_teacher_token';
 const DEVICE_KEY = 'attendqr_student_device_id';
 const STUDENT_PROFILE_KEY = 'attendqr_student_profile';
 
@@ -35,23 +35,29 @@ function getBrowserTimeZone() {
   }
 }
 
-export function getAuthToken() {
-  return safeStorageGet(TOKEN_KEY) || '';
+export function clearLegacyAuthToken() {
+  safeStorageRemove(LEGACY_TOKEN_KEY);
 }
 
-export function setAuthToken(token) {
-  if (token) {
-    safeStorageSet(TOKEN_KEY, token);
-  } else {
-    safeStorageRemove(TOKEN_KEY);
-  }
+function generateSecureHex(byteLength = 16) {
+  try {
+    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+      const bytes = new Uint8Array(byteLength);
+      window.crypto.getRandomValues(bytes);
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch {}
+  return (
+    Math.random().toString(36).slice(2) +
+    Math.random().toString(36).slice(2) +
+    Date.now().toString(36)
+  ).slice(0, byteLength * 2);
 }
 
 export function getOrCreateDeviceId() {
   let id = safeStorageGet(DEVICE_KEY);
-  if (!id) {
-    const rand = Math.random().toString(36).slice(2) + Date.now().toString(36);
-    id = `dev_${rand}`;
+  if (!id || !/^dev_[A-Za-z0-9_-]{12,64}$/.test(id)) {
+    id = `dev_${generateSecureHex(16)}`;
     safeStorageSet(DEVICE_KEY, id);
   }
   return id;
@@ -102,14 +108,11 @@ function buildQuery(params = {}) {
 }
 
 async function request(path, options = {}) {
-  const token = getAuthToken();
   const headers = {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'AttendQR',
     ...(options.headers || {}),
   };
-  if (token && !options.public) {
-    headers.Authorization = `Bearer ${token}`;
-  }
 
   const res = await fetch(path, {
     credentials: 'same-origin',
@@ -132,16 +135,9 @@ async function request(path, options = {}) {
 }
 
 async function downloadCsv(path, fallbackFilename = 'export.csv') {
-  const token = getAuthToken();
-  const headers = {};
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
   const res = await fetch(path, {
     method: 'GET',
     credentials: 'same-origin',
-    headers,
   });
 
   if (!res.ok) {
@@ -191,6 +187,7 @@ export const api = {
       body: JSON.stringify({ email, code }),
     }),
   me: () => request('/api/auth/me'),
+  logout: () => request('/api/auth/logout', { method: 'POST' }),
   heartbeat: () => request('/api/auth/heartbeat', { method: 'POST' }),
   getOwnerMetrics: () => request('/api/owner/metrics'),
   grantOwnerSubscription: (teacherId, days = 30) =>
@@ -220,10 +217,14 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ currentPassword, newPassword }),
     }),
-  deleteAccount: (confirmation) =>
+  requestAccountDeleteCode: () =>
+    request('/api/auth/account/delete-code', { method: 'POST' }),
+  deleteAccount: (payload) =>
     request('/api/auth/account', {
       method: 'DELETE',
-      body: JSON.stringify({ confirmation }),
+      body: JSON.stringify(
+        typeof payload === 'string' ? { confirmation: payload } : payload || {}
+      ),
     }),
   reportProblem: (payload) =>
     request('/api/support/report', {
@@ -254,40 +255,42 @@ export const api = {
   createClass: (payload) =>
     request('/api/classes', { method: 'POST', body: JSON.stringify(payload) }),
   updateClass: (id, payload) =>
-    request(`/api/classes/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+    request(`/api/classes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteClass: (id) =>
-    request(`/api/classes/${id}`, { method: 'DELETE' }),
+    request(`/api/classes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   // Sessions
   getSessions: (classId = '') =>
     request(`/api/sessions${classId ? `?classId=${encodeURIComponent(classId)}` : ''}`),
   createSession: (payload) =>
     request('/api/sessions', { method: 'POST', body: JSON.stringify(payload) }),
-  getSession: (id) => request(`/api/sessions/${id}`),
-  getSessionQr: (id) => request(`/api/sessions/${id}/qr`),
+  getSession: (id) => request(`/api/sessions/${encodeURIComponent(id)}`),
+  getSessionQr: (id) => request(`/api/sessions/${encodeURIComponent(id)}/qr`),
   updateSession: (id, payload) =>
-    request(`/api/sessions/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+    request(`/api/sessions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteSession: (id) =>
-    request(`/api/sessions/${id}`, { method: 'DELETE' }),
+    request(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   manualCheckIn: (sessionId, payload) =>
-    request(`/api/sessions/${sessionId}/manual-checkin`, {
+    request(`/api/sessions/${encodeURIComponent(sessionId)}/manual-checkin`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
   updateRecord: (sessionId, recordId, payload) =>
-    request(`/api/sessions/${sessionId}/records/${recordId}`, {
+    request(`/api/sessions/${encodeURIComponent(sessionId)}/records/${encodeURIComponent(recordId)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
   removeRecord: (sessionId, recordId) =>
-    request(`/api/sessions/${sessionId}/records/${recordId}`, { method: 'DELETE' }),
+    request(`/api/sessions/${encodeURIComponent(sessionId)}/records/${encodeURIComponent(recordId)}`, {
+      method: 'DELETE',
+    }),
   downloadSessionCsv: (sessionId) =>
     downloadCsv(
       `/api/sessions/${encodeURIComponent(sessionId)}/export.csv${buildQuery({ tz: getBrowserTimeZone() })}`,
       'attendance.csv'
     ),
   getStreamUrl: (sessionId) =>
-    `/api/sessions/${sessionId}/stream?auth=${encodeURIComponent(getAuthToken())}`,
+    `/api/sessions/${encodeURIComponent(sessionId)}/stream`,
 
   // Reports & Bulk Export
   getReportSummary: (filters = {}) =>

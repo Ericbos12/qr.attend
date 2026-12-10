@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import {
   api,
-  getAuthToken,
-  setAuthToken,
+  clearLegacyAuthToken,
   isPlanSelectionPending,
   setPlanSelectionPending,
 } from './api';
@@ -61,20 +60,39 @@ function AppContent() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  const authCheckedRef = useRef(false);
+
   useEffect(() => {
+    clearLegacyAuthToken();
+    const isPublicStudentRoute = path === '/checkin' || path === '/scan';
+    if (isPublicStudentRoute) {
+      setCheckingAuth(false);
+      return;
+    }
+    if (authCheckedRef.current) return;
+    authCheckedRef.current = true;
+    setCheckingAuth(true);
+
     let isNewGoogleUser = false;
+    const searchParams = new URLSearchParams(window.location.search);
+    if (searchParams.get('oauth_new') === '1') {
+      isNewGoogleUser = true;
+      searchParams.delete('oauth_new');
+      const nextSearch = searchParams.toString();
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + (nextSearch ? `?${nextSearch}` : '') + window.location.hash
+      );
+    }
+
     if (window.location.hash && window.location.hash.length > 1) {
       const hashParams = new URLSearchParams(window.location.hash.slice(1));
-      const googleToken = hashParams.get('google_auth');
       const googleErr = hashParams.get('auth_error');
       const googleAction = hashParams.get('auth_action') || '';
       const googleEmail = hashParams.get('auth_email') || '';
-      isNewGoogleUser = hashParams.get('is_new') === '1';
-      if (googleToken || googleErr || googleAction) {
+      if (googleErr || googleAction || hashParams.has('google_auth')) {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      }
-      if (googleToken) {
-        setAuthToken(googleToken);
       }
       if (googleErr) {
         setAuthError(googleErr);
@@ -87,11 +105,6 @@ function AppContent() {
       }
     }
 
-    const token = getAuthToken();
-    if (!token) {
-      setCheckingAuth(false);
-      return;
-    }
     api
       .me()
       .then((res) => {
@@ -112,11 +125,10 @@ function AppContent() {
         }
       })
       .catch(() => {
-        setAuthToken('');
         setTeacher(null);
       })
       .finally(() => setCheckingAuth(false));
-  }, []);
+  }, [path, navigate]);
 
   const isSubscriptionLocked = Boolean(
     teacher && !teacher.isOwner && teacher.billing && !teacher.billing.hasAccess
@@ -204,14 +216,14 @@ function AppContent() {
   }, [path]);
 
   const handleLogout = useCallback(() => {
-    if (teacher?.isOwner) {
-      api.lockOwnerMonitor().catch(() => {});
-    }
-    setAuthToken('');
+    api.logout().catch(() => {});
+    clearLegacyAuthToken();
     setTeacher(null);
+    setClasses([]);
+    setSessions([]);
     setNeedsPlanSelection(false);
     navigate('/');
-  }, [teacher, navigate]);
+  }, [navigate]);
 
   // Public legal pages (required for Google OAuth Branding & Paystack compliance)
   if (path === '/privacy' || path === '/privacy-policy') {

@@ -1,0 +1,14 @@
+server/data/
+.env
+.env.*
+!.env.example
+.neon
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.mp4
+*.pem
+*.key
+coverage/
+.vite/

@@ -121,6 +121,21 @@ export function getPasswordVersion(passwordHash) {
     .slice(0, 16);
 }
 
+/**
+ * Keyed, domain-separated HMAC-SHA256 for short-lived numeric OTPs.
+ * Prevents offline brute-force of 6-digit codes if database rows or backups leak,
+ * and binds every code hash to its specific purpose and account scope.
+ */
+export function hashOtpCode(purpose, scopeKey, code) {
+  const cleanPurpose = String(purpose || '').trim().toLowerCase();
+  const cleanScope = String(scopeKey || '').trim().toLowerCase();
+  const cleanCode = String(code || '').replace(/\D/g, '');
+  return crypto
+    .createHmac('sha256', AUTH_SECRET)
+    .update(`otp:v2:${cleanPurpose}:${cleanScope}:${cleanCode}`)
+    .digest('hex');
+}
+
 // ============================================================
 // 3. PASSWORD HASHING
 // ============================================================
