@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, RefreshCw } from 'lucide-react';
+import { Check, LogOut, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import { useFeedback } from './UiFeedback';
+import BrandLogo from './BrandLogo';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
 import TermsModal from './TermsModal';
 
@@ -58,7 +59,15 @@ const FREE_TRIAL_CARD = {
   ],
 };
 
-export default function BillingView({ teacher, locked = false, onTeacherUpdated, onGoToOverview }) {
+export default function BillingView({
+  teacher,
+  locked = false,
+  onboarding = false,
+  onTeacherUpdated,
+  onGoToOverview,
+  onSelectPlanComplete,
+  onLogout,
+}) {
   const { toast } = useFeedback();
   const [statusData, setStatusData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -124,6 +133,10 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
         const msg = res?.message || 'Payment confirmed. Your subscription is active.';
         setSuccessMsg(msg);
         toast(msg, 'success');
+        if (onboarding && onSelectPlanComplete) {
+          onSelectPlanComplete({ showGuide: false });
+          return;
+        }
         await loadBilling();
       })
       .catch((err) => {
@@ -135,7 +148,7 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
       .finally(() => {
         if (mountedRef.current) setVerifyingRef(false);
       });
-  }, [loadBilling, onTeacherUpdated, toast]);
+  }, [loadBilling, onTeacherUpdated, onSelectPlanComplete, onboarding, toast]);
 
   async function handleManualVerify(reference) {
     if (!reference || verifyingPaymentRef || verifyingRef) return;
@@ -151,6 +164,10 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
       const msg = res?.message || 'Payment confirmed. Your subscription is active.';
       setSuccessMsg(msg);
       toast(msg, 'success');
+      if (onboarding && onSelectPlanComplete) {
+        onSelectPlanComplete({ showGuide: false });
+        return;
+      }
       await loadBilling();
     } catch (err) {
       if (!mountedRef.current) return;
@@ -181,6 +198,11 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
     }
   }
 
+  function handleStartFreeTrial() {
+    toast('30-day free trial started. Welcome to AttendQR!', 'success');
+    onSelectPlanComplete?.({ showGuide: false });
+  }
+
   const billing = statusData?.billing || teacher?.billing || null;
   const plans = statusData?.plans || [];
   const payments = statusData?.payments || [];
@@ -208,6 +230,228 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
     : isOwner
     ? 'No expiry'
     : formatDate(billing?.accessEndsAt || billing?.trialEndsAt);
+
+  const plansSection = (
+    <section style={{ marginBottom: onboarding ? 0 : 26 }} aria-label="Subscription plans">
+      {loading ? (
+        <div className="panel" style={{ padding: 20 }}>
+          <span className="skeleton" style={{ height: 52, width: '100%' }} />
+        </div>
+      ) : (
+        <div className="billing-plans-grid">
+          {displayPlans.map((plan) => {
+            const isTrialCard = plan.code === 'trial';
+            const isSemester = plan.code === 'semester';
+            const busy = checkingOutPlan === plan.code;
+            const isCurrentPlan =
+              (!onboarding && isTrialCard && isTrialing) ||
+              (!isTrialCard && isActive && billing?.planCode === plan.code);
+            const shortPeriod =
+              plan.code === 'semester'
+                ? '5 months'
+                : plan.periodLabel || '30 days';
+
+            return (
+              <div
+                key={plan.code}
+                className={`billing-plan-card ${isSemester ? 'is-popular' : ''}`}
+              >
+                {isSemester && (
+                  <span className="billing-popular-pill">Most popular</span>
+                )}
+
+                <div className="billing-plan-card-head">
+                  <h2 className="billing-plan-card-title">{plan.name}</h2>
+                  <p className="billing-plan-card-summary">{plan.summary}</p>
+                </div>
+
+                <div className="billing-plan-card-price-block">
+                  <div className="billing-plan-card-price-row">
+                    <span className="billing-plan-card-price tnum">
+                      {formatGhs(plan.amountGhs)}
+                    </span>
+                    <span className="billing-plan-card-period">/{shortPeriod}</span>
+                  </div>
+                  <div className="billing-plan-card-subprice">
+                    {plan.savingsGhs > 0 ? (
+                      <strong className="billing-plan-save-inline">
+                        Save {formatGhs(plan.savingsGhs)} vs monthly
+                      </strong>
+                    ) : isTrialCard ? (
+                      <span>&nbsp;</span>
+                    ) : (
+                      <span>Prepaid · No auto-renew</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="billing-plan-card-cta-wrap">
+                  {isOwner ? (
+                    <button
+                      type="button"
+                      className="billing-cta-pill is-neutral"
+                      disabled
+                    >
+                      Included with Owner
+                    </button>
+                  ) : isTrialCard ? (
+                    onboarding ? (
+                      <button
+                        type="button"
+                        className="billing-cta-pill is-neutral"
+                        disabled={Boolean(checkingOutPlan) || verifyingRef}
+                        onClick={handleStartFreeTrial}
+                      >
+                        Start free trial
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="billing-cta-pill is-neutral"
+                        disabled
+                      >
+                        {isTrialing
+                          ? `Current plan (${billing.daysRemaining}d left)`
+                          : isActive
+                          ? 'Trial completed'
+                          : 'Trial ended'}
+                      </button>
+                    )
+                  ) : (
+                    <button
+                      type="button"
+                      className={`billing-cta-pill ${isSemester ? 'is-primary' : 'is-neutral'}`}
+                      disabled={
+                        !checkoutAvailable ||
+                        Boolean(checkingOutPlan) ||
+                        verifyingRef ||
+                        Boolean(verifyingPaymentRef)
+                      }
+                      onClick={() => handleCheckout(plan.code)}
+                    >
+                      {busy
+                        ? 'Opening checkout...'
+                        : isCurrentPlan
+                        ? `Extend ${plan.name}`
+                        : `Get ${plan.name}`}
+                    </button>
+                  )}
+
+                  <div className="billing-plan-card-cta-note">
+                    {isTrialCard ? (
+                      'No payment needed'
+                    ) : isCurrentPlan ? (
+                      'Adds time to your current expiry'
+                    ) : (
+                      <span>&nbsp;</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="billing-plan-card-divider" />
+
+                <div className="billing-plan-card-section-label">
+                  {plan.includesHeader || 'Includes'}
+                </div>
+
+                <ul className="billing-plan-card-list">
+                  {(plan.features || []).map((item, idx) => (
+                    <li key={item} className={idx === 0 ? 'is-lead' : ''}>
+                      <Check
+                        size={14}
+                        strokeWidth={2.4}
+                        className="billing-plan-card-check"
+                        aria-hidden="true"
+                      />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <p className="billing-footnote">
+        {!loading && !checkoutAvailable
+          ? 'Online checkout is temporarily unavailable. Please try again later or contact support.'
+          : 'Prices are in Ghana Cedis (GHS). MTN MoMo, Telecel Cash, AT Money, Visa, and Mastercard accepted. Passes do not auto-renew, and renewing early adds time to your current expiry date.'}{' '}
+        By paying, you agree to our{' '}
+        <button
+          type="button"
+          className="auth-inline-policy-link"
+          onClick={() => setShowTerms(true)}
+        >
+          Terms &amp; Conditions
+        </button>{' '}
+        and{' '}
+        <button
+          type="button"
+          className="auth-inline-policy-link"
+          onClick={() => setShowPrivacy(true)}
+        >
+          Privacy Policy
+        </button>
+        .
+      </p>
+    </section>
+  );
+
+  if (onboarding) {
+    const firstName = String(teacher?.name || '').trim().split(/\s+/)[0] || '';
+    return (
+      <div className="billing-onboarding-page">
+        <header className="billing-onboarding-topbar">
+          <BrandLogo size={30} />
+          <div className="billing-onboarding-topbar-right">
+            {teacher?.email && (
+              <span className="billing-onboarding-email desktop-only">{teacher.email}</span>
+            )}
+            {onLogout && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onLogout}
+              >
+                <LogOut size={14} aria-hidden="true" />
+                <span>Sign out</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        <main className="billing-onboarding-main">
+          <div className="billing-onboarding-head">
+            <h1 className="billing-onboarding-title">
+              {firstName ? `Welcome, ${firstName}. Choose your plan` : 'Choose your plan'}
+            </h1>
+            <p className="billing-onboarding-sub">
+              Start free for 30 days with no payment required, or pick a prepaid pass to get started.
+            </p>
+          </div>
+
+          {verifyingRef && (
+            <div className="alert alert-info" role="status" style={{ marginBottom: 18 }}>
+              <RefreshCw size={15} className="spin" aria-hidden="true" />
+              <span>Confirming your payment...</span>
+            </div>
+          )}
+
+          {error && (
+            <div className="alert alert-error" role="alert" style={{ marginBottom: 18 }}>
+              {error}
+            </div>
+          )}
+
+          {plansSection}
+        </main>
+
+        <TermsModal open={showTerms} onClose={() => setShowTerms(false)} />
+        <PrivacyPolicyModal open={showPrivacy} onClose={() => setShowPrivacy(false)} />
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -262,159 +506,7 @@ export default function BillingView({ teacher, locked = false, onTeacherUpdated,
       </div>
 
       {/* Pricing Plans Grid */}
-      <section style={{ marginBottom: 26 }} aria-label="Subscription plans">
-        {loading ? (
-          <div className="panel" style={{ padding: 20 }}>
-            <span className="skeleton" style={{ height: 52, width: '100%' }} />
-          </div>
-        ) : (
-          <div className="billing-plans-grid">
-            {displayPlans.map((plan) => {
-              const isTrialCard = plan.code === 'trial';
-              const isSemester = plan.code === 'semester';
-              const busy = checkingOutPlan === plan.code;
-              const isCurrentPlan =
-                (isTrialCard && isTrialing) ||
-                (!isTrialCard && isActive && billing?.planCode === plan.code);
-              const shortPeriod =
-                plan.code === 'semester'
-                  ? '5 months'
-                  : plan.periodLabel || '30 days';
-
-              return (
-                <div
-                  key={plan.code}
-                  className={`billing-plan-card ${isSemester ? 'is-popular' : ''}`}
-                >
-                  {isSemester && (
-                    <span className="billing-popular-pill">Most popular</span>
-                  )}
-
-                  <div className="billing-plan-card-head">
-                    <h2 className="billing-plan-card-title">{plan.name}</h2>
-                    <p className="billing-plan-card-summary">{plan.summary}</p>
-                  </div>
-
-                  <div className="billing-plan-card-price-block">
-                    <div className="billing-plan-card-price-row">
-                      <span className="billing-plan-card-price tnum">
-                        {formatGhs(plan.amountGhs)}
-                      </span>
-                      <span className="billing-plan-card-period">/{shortPeriod}</span>
-                    </div>
-                    <div className="billing-plan-card-subprice">
-                      {plan.savingsGhs > 0 ? (
-                        <strong className="billing-plan-save-inline">
-                          Save {formatGhs(plan.savingsGhs)} vs monthly
-                        </strong>
-                      ) : isTrialCard ? (
-                        <span>&nbsp;</span>
-                      ) : (
-                        <span>Prepaid · No auto-renew</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="billing-plan-card-cta-wrap">
-                    {isOwner ? (
-                      <button
-                        type="button"
-                        className="billing-cta-pill is-neutral"
-                        disabled
-                      >
-                        Included with Owner
-                      </button>
-                    ) : isTrialCard ? (
-                      <button
-                        type="button"
-                        className="billing-cta-pill is-neutral"
-                        disabled
-                      >
-                        {isTrialing
-                          ? `Current plan (${billing.daysRemaining}d left)`
-                          : isActive
-                          ? 'Trial completed'
-                          : 'Trial ended'}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className={`billing-cta-pill ${isSemester ? 'is-primary' : 'is-neutral'}`}
-                        disabled={
-                          !checkoutAvailable ||
-                          Boolean(checkingOutPlan) ||
-                          verifyingRef ||
-                          Boolean(verifyingPaymentRef)
-                        }
-                        onClick={() => handleCheckout(plan.code)}
-                      >
-                        {busy
-                          ? 'Opening checkout...'
-                          : isCurrentPlan
-                          ? `Extend ${plan.name}`
-                          : `Get ${plan.name}`}
-                      </button>
-                    )}
-
-                    <div className="billing-plan-card-cta-note">
-                      {isTrialCard ? (
-                        'No payment needed'
-                      ) : isCurrentPlan ? (
-                        'Adds time to your current expiry'
-                      ) : (
-                        <span>&nbsp;</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="billing-plan-card-divider" />
-
-                  <div className="billing-plan-card-section-label">
-                    {plan.includesHeader || 'Includes'}
-                  </div>
-
-                  <ul className="billing-plan-card-list">
-                    {(plan.features || []).map((item, idx) => (
-                      <li key={item} className={idx === 0 ? 'is-lead' : ''}>
-                        <Check
-                          size={14}
-                          strokeWidth={2.4}
-                          className="billing-plan-card-check"
-                          aria-hidden="true"
-                        />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        <p className="billing-footnote">
-          {!loading && !checkoutAvailable
-            ? 'Online checkout is temporarily unavailable. Please try again later or contact support.'
-            : 'Prices are in Ghana Cedis (GHS). MTN MoMo, Telecel Cash, AT Money, Visa, and Mastercard accepted. Passes do not auto-renew, and renewing early adds time to your current expiry date.'}{' '}
-          By paying, you agree to our{' '}
-          <button
-            type="button"
-            className="auth-inline-policy-link"
-            onClick={() => setShowTerms(true)}
-          >
-            Terms &amp; Conditions
-          </button>{' '}
-          and{' '}
-          <button
-            type="button"
-            className="auth-inline-policy-link"
-            onClick={() => setShowPrivacy(true)}
-          >
-            Privacy Policy
-          </button>
-          .
-        </p>
-      </section>
+      {plansSection}
 
       {/* Payment History Table */}
       <div className="section-header">

@@ -73,6 +73,23 @@ export function clearStudentProfile() {
   safeStorageRemove(STUDENT_PROFILE_KEY);
 }
 
+const PENDING_PLAN_PREFIX = 'attendqr_pending_plan_';
+
+export function isPlanSelectionPending(teacherId) {
+  if (!teacherId) return false;
+  return safeStorageGet(`${PENDING_PLAN_PREFIX}${teacherId}`) === '1';
+}
+
+export function setPlanSelectionPending(teacherId, pending) {
+  if (!teacherId) return;
+  const key = `${PENDING_PLAN_PREFIX}${teacherId}`;
+  if (pending) {
+    safeStorageSet(key, '1');
+  } else {
+    safeStorageRemove(key);
+  }
+}
+
 function buildQuery(params = {}) {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {

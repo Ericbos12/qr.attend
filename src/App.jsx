@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Analytics } from '@vercel/analytics/react';
-import { api, getAuthToken, setAuthToken } from './api';
+import {
+  api,
+  getAuthToken,
+  setAuthToken,
+  isPlanSelectionPending,
+  setPlanSelectionPending,
+} from './api';
 import { FeedbackProvider } from './components/UiFeedback';
 import AppShell from './components/AppShell';
 import LoginView from './components/LoginView';
@@ -27,6 +33,7 @@ function AppContent() {
   const [authAction, setAuthAction] = useState('');
   const [authPrefillEmail, setAuthPrefillEmail] = useState('');
   const [showWelcomeGuide, setShowWelcomeGuide] = useState(false);
+  const [needsPlanSelection, setNeedsPlanSelection] = useState(false);
 
   const [classes, setClasses] = useState([]);
   const [sessions, setSessions] = useState([]);
@@ -89,9 +96,19 @@ function AppContent() {
       .me()
       .then((res) => {
         setAuthError('');
-        setTeacher(res.teacher);
-        if (isNewGoogleUser) {
-          setShowWelcomeGuide(true);
+        const t = res.teacher;
+        setTeacher(t);
+        if (t && !t.isOwner) {
+          if (isNewGoogleUser && t.billing?.status !== 'active') {
+            setPlanSelectionPending(t.id, true);
+            setNeedsPlanSelection(true);
+            navigate('/billing');
+          } else if (t.billing?.status === 'active') {
+            setPlanSelectionPending(t.id, false);
+            setNeedsPlanSelection(false);
+          } else if (isPlanSelectionPending(t.id)) {
+            setNeedsPlanSelection(true);
+          }
         }
       })
       .catch(() => {
@@ -186,6 +203,16 @@ function AppContent() {
     }
   }, [path]);
 
+  const handleLogout = useCallback(() => {
+    if (teacher?.isOwner) {
+      api.lockOwnerMonitor().catch(() => {});
+    }
+    setAuthToken('');
+    setTeacher(null);
+    setNeedsPlanSelection(false);
+    navigate('/');
+  }, [teacher, navigate]);
+
   // Public legal pages (required for Google OAuth Branding & Paystack compliance)
   if (path === '/privacy' || path === '/privacy-policy') {
     return <PrivacyPolicyPage onGoHome={() => navigate('/')} />;
@@ -218,11 +245,42 @@ function AppContent() {
           setAuthAction('');
           setAuthPrefillEmail('');
           setTeacher(t);
-          if (opts.isNewAccount) {
+          if (opts.isNewAccount && !t?.isOwner) {
+            setPlanSelectionPending(t.id, true);
+            setNeedsPlanSelection(true);
+            navigate('/billing');
+            return;
+          }
+          if (t && !t.isOwner && t.billing?.status !== 'active' && isPlanSelectionPending(t.id)) {
+            setNeedsPlanSelection(true);
+            navigate('/billing');
+            return;
+          }
+          setNeedsPlanSelection(false);
+          navigate('/');
+        }}
+      />
+    );
+  }
+
+  // First-time onboarding: let new instructors see plans and select one before entering the workspace
+  if (needsPlanSelection && !isSubscriptionLocked && !teacher.isOwner) {
+    return (
+      <BillingView
+        onboarding
+        teacher={teacher}
+        onTeacherUpdated={(updatedTeacher) => {
+          setTeacher(updatedTeacher);
+        }}
+        onSelectPlanComplete={({ showGuide = false } = {}) => {
+          setPlanSelectionPending(teacher.id, false);
+          setNeedsPlanSelection(false);
+          if (showGuide) {
             setShowWelcomeGuide(true);
           }
           navigate('/');
         }}
+        onLogout={handleLogout}
       />
     );
   }
@@ -309,14 +367,7 @@ function AppContent() {
       teacher={teacher}
       subscriptionLocked={isSubscriptionLocked}
       onNavigate={navigate}
-      onLogout={() => {
-        if (teacher?.isOwner) {
-          api.lockOwnerMonitor().catch(() => {});
-        }
-        setAuthToken('');
-        setTeacher(null);
-        navigate('/');
-      }}
+      onLogout={handleLogout}
       liveSessions={liveSessions}
       onOpenProjector={(id) => navigate(`/session/${id}/present`)}
       breadcrumb={detailMatch ? detailCrumb : null}
