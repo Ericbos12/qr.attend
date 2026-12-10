@@ -7,6 +7,7 @@ import {
   getSavedStudentProfile,
   saveStudentProfile,
 } from '../api';
+import { getBestGeoPosition } from '../geo';
 import BrandLogo from './BrandLogo';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
 
@@ -101,17 +102,7 @@ export default function StudentCheckIn({ onGoHome }) {
   }, [claimState, ticketExpiresAt, receipt]);
 
   function getBrowserCoords() {
-    return new Promise((resolve, reject) => {
-      if (!navigator.geolocation) {
-        reject(new Error('Location services are not supported by this browser.'));
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => reject(new Error('Location permission is required to verify classroom presence.')),
-        { enableHighAccuracy: true, timeout: 10000 }
-      );
-    });
+    return getBestGeoPosition({ desiredAccuracyMeters: 40, maxWaitMs: 4000, timeoutMs: 12000 });
   }
 
   async function handleSubmit(e) {

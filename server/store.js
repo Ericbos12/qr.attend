@@ -793,7 +793,7 @@ export const store = {
         ? {
             lat: geoLock.lat,
             lng: geoLock.lng,
-            radiusMeters: Math.min(500, Math.max(25, Number(geoLock.radiusMeters) || 75)),
+            radiusMeters: Math.min(1000, Math.max(50, Math.round(Number(geoLock.radiusMeters) || 150))),
           }
         : null;
 
@@ -889,10 +889,34 @@ export const store = {
     const cleanTitle = updates.title !== undefined ? sanitizeText(updates.title, 140) : '';
     const title = cleanTitle || session.title;
 
+    let geoLock = session.geoLock;
+    if (updates.geoLock !== undefined) {
+      if (updates.geoLock === null) {
+        geoLock = null;
+      } else if (
+        updates.geoLock &&
+        typeof updates.geoLock.lat === 'number' &&
+        typeof updates.geoLock.lng === 'number' &&
+        Number.isFinite(updates.geoLock.lat) &&
+        Number.isFinite(updates.geoLock.lng) &&
+        updates.geoLock.lat >= -90 &&
+        updates.geoLock.lat <= 90 &&
+        updates.geoLock.lng >= -180 &&
+        updates.geoLock.lng <= 180
+      ) {
+        geoLock = {
+          lat: updates.geoLock.lat,
+          lng: updates.geoLock.lng,
+          radiusMeters: Math.min(1000, Math.max(50, Math.round(Number(updates.geoLock.radiusMeters) || 150))),
+        };
+      }
+    }
+
     await getDb().execute(
       `UPDATE sessions
        SET status = ?, ended_at = ?, rotate_interval_sec = ?,
-           prevent_duplicate_device = ?, late_after_minutes = ?, title = ?
+           prevent_duplicate_device = ?, late_after_minutes = ?, title = ?,
+           geo_lat = ?, geo_lng = ?, geo_radius_meters = ?
        WHERE id = ?`,
       [
         status,
@@ -901,6 +925,9 @@ export const store = {
         preventDuplicateDevice ? 1 : 0,
         lateAfterMinutes,
         title,
+        geoLock?.lat ?? null,
+        geoLock?.lng ?? null,
+        geoLock?.radiusMeters ?? null,
         id,
       ]
     );
@@ -913,6 +940,7 @@ export const store = {
       preventDuplicateDevice,
       lateAfterMinutes,
       title,
+      geoLock,
     };
   },
 

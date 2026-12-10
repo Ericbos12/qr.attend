@@ -17,6 +17,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { api } from '../api';
+import { getBestGeoPosition, parseLatLngText } from '../geo';
 import { exportSessionPdf } from '../pdfExport';
 import { useFeedback } from './UiFeedback';
 
@@ -65,10 +66,14 @@ export default function Dashboard({
     lateAfterMinutes: '',
     preventDuplicateDevice: true,
     useGeoLock: false,
-    geoRadiusMeters: 75,
+    geoRadiusMeters: 150,
     geoCoords: null,
   });
   const [geoStatus, setGeoStatus] = useState('');
+  const [geoWarning, setGeoWarning] = useState('');
+  const [geoLoading, setGeoLoading] = useState(false);
+  const [showManualCoords, setShowManualCoords] = useState(false);
+  const [manualCoordsInput, setManualCoordsInput] = useState('');
 
   const liveSessions = useMemo(
     () => sessions.filter((s) => s.status === 'active' || s.status === 'paused'),
@@ -280,6 +285,10 @@ export default function Dashboard({
     });
     setStartTargetClass(cls);
     setGeoStatus('');
+    setGeoWarning('');
+    setGeoLoading(false);
+    setShowManualCoords(false);
+    setManualCoordsInput('');
     setSessionConfig({
       title: `${cls.code} — ${today}`,
       room: cls.room || '',
@@ -287,31 +296,70 @@ export default function Dashboard({
       lateAfterMinutes: '',
       preventDuplicateDevice: true,
       useGeoLock: false,
-      geoRadiusMeters: 75,
+      geoRadiusMeters: 150,
       geoCoords: null,
     });
   }
 
-  function captureClassroomGps() {
-    if (!navigator.geolocation) {
-      setGeoStatus('Location services are not available in this browser.');
-      return;
-    }
-    setGeoStatus('Reading classroom coordinates...');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
+  async function captureClassroomGps() {
+    if (geoLoading) return;
+    setGeoLoading(true);
+    setGeoWarning('');
+    setGeoStatus('Reading high-accuracy GPS...');
+    try {
+      const pos = await getBestGeoPosition({ desiredAccuracyMeters: 35, maxWaitMs: 4500 });
+      const acc = pos.accuracy;
+      // Laptops/desktops without a GPS chip fall back to coarse IP location (often 2–10km off!).
+      // Refuse to silently lock onto a coarse IP reading that would block students sitting in class.
+      if (acc !== null && acc > 250) {
         setSessionConfig((prev) => ({
           ...prev,
-          useGeoLock: true,
-          geoCoords: { lat: pos.coords.latitude, lng: pos.coords.longitude },
+          useGeoLock: false,
+          geoCoords: null,
         }));
-        setGeoStatus(`Locked (${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)})`);
-      },
-      (err) => {
-        setGeoStatus(`Location unavailable: ${err.message}`);
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+        setGeoStatus('');
+        setGeoWarning(
+          `Your device returned a coarse network location (±${acc.toLocaleString()}m) instead of real GPS, which will block students in the room. Paste exact Google Maps coordinates below, start from a phone, or leave GPS off.`
+        );
+        setShowManualCoords(true);
+        return;
+      }
+
+      setSessionConfig((prev) => ({
+        ...prev,
+        useGeoLock: true,
+        geoCoords: { lat: pos.lat, lng: pos.lng },
+      }));
+      setGeoStatus(
+        `GPS locked (${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}${acc !== null ? ` · ±${acc}m` : ''})`
+      );
+      if (acc !== null && acc > 80) {
+        setGeoWarning(
+          `Indoor GPS accuracy is ±${acc}m. Consider setting the radius to 250m so students in the room aren't blocked.`
+        );
+      }
+    } catch (err) {
+      setGeoStatus('');
+      setGeoWarning(err.message || 'Could not read device location.');
+    } finally {
+      setGeoLoading(false);
+    }
+  }
+
+  function applyManualClassroomCoords() {
+    const parsed = parseLatLngText(manualCoordsInput);
+    if (!parsed) {
+      setGeoWarning('Enter valid coordinates like 5.6508, -0.1869 (right-click your room in Google Maps to copy).');
+      return;
+    }
+    setGeoWarning('');
+    setSessionConfig((prev) => ({
+      ...prev,
+      useGeoLock: true,
+      geoCoords: { lat: parsed.lat, lng: parsed.lng },
+    }));
+    setGeoStatus(`Pin locked (${parsed.lat.toFixed(5)}, ${parsed.lng.toFixed(5)} · exact)`);
+    setShowManualCoords(false);
   }
 
   async function handleStartSession(e) {
@@ -1312,8 +1360,8 @@ export default function Dashboard({
                       <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>Classroom GPS radius</div>
                       <div className="form-hint">
                         {hasSemesterAccess
-                          ? 'Require check-in within 75m of this room (HTTPS).'
-                          : 'Included in the Semester Pass (verify in-room presence within 75m).'}
+                          ? 'Require check-in within classroom radius (best pinned from phone or Google Maps).'
+                          : 'Included in the Semester Pass (verify in-room presence via GPS).'}
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
@@ -1322,9 +1370,19 @@ export default function Dashboard({
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
+                            disabled={geoLoading}
                             onClick={captureClassroomGps}
                           >
-                            <Crosshair size={14} strokeWidth={1.75} /> {sessionConfig.geoCoords ? 'Update GPS' : 'Set location'}
+                            {geoLoading ? (
+                              <Loader2 size={14} strokeWidth={1.75} className="spin" />
+                            ) : (
+                              <Crosshair size={14} strokeWidth={1.75} />
+                            )}
+                            {geoLoading
+                              ? 'Locating...'
+                              : sessionConfig.geoCoords
+                              ? 'Update GPS'
+                              : 'Set location'}
                           </button>
                           {sessionConfig.geoCoords && (
                             <button
@@ -1333,6 +1391,7 @@ export default function Dashboard({
                               onClick={() => {
                                 setSessionConfig((prev) => ({ ...prev, useGeoLock: false, geoCoords: null }));
                                 setGeoStatus('');
+                                setGeoWarning('');
                               }}
                             >
                               Clear
@@ -1353,9 +1412,67 @@ export default function Dashboard({
                       )}
                     </div>
                   </div>
+                  {hasSemesterAccess && sessionConfig.geoCoords && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                      <label htmlFor="geo-radius-select" className="form-hint" style={{ whiteSpace: 'nowrap' }}>
+                        Allowed radius:
+                      </label>
+                      <select
+                        id="geo-radius-select"
+                        className="select"
+                        style={{ padding: '5px 10px', fontSize: '0.8rem', width: 'auto' }}
+                        value={sessionConfig.geoRadiusMeters}
+                        onChange={(e) =>
+                          setSessionConfig((prev) => ({ ...prev, geoRadiusMeters: Number(e.target.value) }))
+                        }
+                      >
+                        <option value={100}>100m (Strict)</option>
+                        <option value={150}>150m (Recommended)</option>
+                        <option value={250}>250m (Large hall / indoor)</option>
+                        <option value={500}>500m (Campus building)</option>
+                      </select>
+                    </div>
+                  )}
                   {hasSemesterAccess && geoStatus && (
-                    <div className="tnum" style={{ fontSize: '0.78rem', color: 'var(--accent)', marginTop: 6 }}>
+                    <div className="tnum" style={{ fontSize: '0.78rem', color: 'var(--ok)', fontWeight: 600, marginTop: 6 }}>
                       {geoStatus}
+                    </div>
+                  )}
+                  {hasSemesterAccess && geoWarning && (
+                    <div style={{ fontSize: '0.78rem', color: 'var(--warn)', marginTop: 6, lineHeight: 1.45 }}>
+                      {geoWarning}
+                    </div>
+                  )}
+                  {hasSemesterAccess && (
+                    <div style={{ marginTop: 8 }}>
+                      {!showManualCoords ? (
+                        <button
+                          type="button"
+                          className="text-link-btn"
+                          style={{ fontSize: '0.76rem' }}
+                          onClick={() => setShowManualCoords(true)}
+                        >
+                          On a laptop? Paste exact Google Maps coordinates instead
+                        </button>
+                      ) : (
+                        <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                          <input
+                            type="text"
+                            className="input mono"
+                            style={{ padding: '6px 10px', fontSize: '0.8rem' }}
+                            placeholder="e.g. 5.6508, -0.1869"
+                            value={manualCoordsInput}
+                            onChange={(e) => setManualCoordsInput(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={applyManualClassroomCoords}
+                          >
+                            Apply
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

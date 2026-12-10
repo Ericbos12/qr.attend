@@ -1842,6 +1842,12 @@ app.patch(
     if (!session || session.teacherId !== req.teacher.id) {
       return res.status(404).json({ error: 'Session not found.' });
     }
+    if (req.body?.geoLock && !hasSemesterFeatures(req.billing)) {
+      return res.status(403).json({
+        error: 'Classroom GPS geofencing requires the Semester Pass. Upgrade in Billing to unlock it.',
+        code: 'SEMESTER_PLAN_REQUIRED',
+      });
+    }
     const updated = await store.updateSession(session.id, req.body || {});
     const safe = await sanitizeSession(updated);
     broadcastSessionEvent(session.id, 'session_update', safe);
@@ -2287,9 +2293,15 @@ app.post(
         });
       }
       const distance = haversineDistanceMeters(session.geoLock.lat, session.geoLock.lng, lat, lng);
-      if (distance > session.geoLock.radiusMeters) {
+      const rawAccuracy = Number(coords?.accuracy);
+      const accuracyAllowance =
+        Number.isFinite(rawAccuracy) && rawAccuracy > 0
+          ? Math.min(100, Math.round(rawAccuracy * 0.5))
+          : 0;
+      const effectiveLimit = session.geoLock.radiusMeters + accuracyAllowance;
+      if (distance > effectiveLimit) {
         return res.status(403).json({
-          error: `Your location is ${Math.round(distance)}m from the classroom (limit: ${session.geoLock.radiusMeters}m). Attendance must be recorded in class.`,
+          error: `Your location is ${Math.round(distance)}m from the classroom (limit: ${session.geoLock.radiusMeters}m). If you are physically in class, ask your instructor to verify or disable the room GPS pin.`,
           code: 'OUTSIDE_CLASSROOM_GPS',
         });
       }
