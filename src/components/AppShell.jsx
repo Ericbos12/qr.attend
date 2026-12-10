@@ -205,7 +205,7 @@ export default function AppShell({
           className="sidebar-brand"
           onClick={() => onNavigate(subscriptionLocked ? '/billing' : '/')}
         >
-          <BrandLogo size={32} dark />
+          <BrandLogo size={30} />
         </button>
 
         <nav className="sidebar-nav" aria-label="Primary navigation">
@@ -304,13 +304,6 @@ export default function AppShell({
 
       {/* Right Main Workspace Column */}
       <div className="workspace-main">
-        {/* Animated AttendQR custom workspace background */}
-        <div className="workspace-bg-stage no-print" aria-hidden="true">
-          <div className="workspace-bg-img" />
-          <div className="workspace-bg-sheen" />
-          <div className="workspace-bg-veil" />
-        </div>
-
         {/* Clean White Topbar */}
         <header className="workspace-topbar no-print">
           <div className="topbar-left">
