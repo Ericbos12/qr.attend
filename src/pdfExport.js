@@ -179,14 +179,11 @@ function drawSignatureBlock(doc, startY, teacher) {
   doc.text('Instructor Signature', margin, y + 13);
   doc.text('Date', dateLineStart, y + 13);
 
-  if (teacher?.name || teacher?.email) {
-    const line = [teacher?.name, teacher?.email ? `(${teacher.email})` : '']
-      .filter(Boolean)
-      .join(' ');
+  if (teacher?.name) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(...COLORS.inkSecondary);
-    doc.text(pdfText(line), margin, y + 26);
+    doc.text(pdfText(teacher.name), margin, y + 26);
   }
 }
 
@@ -260,15 +257,8 @@ export async function exportSessionPdf({ session, records = [], teacher = null }
   doc.text(pdfText(metaParts.join('  |  ')), margin, y);
   y += 13;
 
-  if (teacher?.name || teacher?.email) {
-    const instructorText = [
-      'Instructor:',
-      teacher?.name || 'Instructor',
-      teacher?.email ? `<${teacher.email}>` : '',
-    ]
-      .filter(Boolean)
-      .join(' ');
-    doc.text(pdfText(instructorText), margin, y);
+  if (teacher?.name) {
+    doc.text(pdfText(`Instructor: ${teacher.name}`), margin, y);
     y += 14;
   } else {
     y += 4;
@@ -400,7 +390,6 @@ export async function exportReportPdf({
   const metaParts = [
     `Date Range: ${dateScope}`,
     teacher?.name ? `Instructor: ${teacher.name}` : '',
-    teacher?.email ? `(${teacher.email})` : '',
   ].filter(Boolean);
 
   doc.setFont('helvetica', 'normal');
