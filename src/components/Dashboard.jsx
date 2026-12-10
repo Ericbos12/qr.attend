@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   QrCode,
@@ -37,6 +37,7 @@ export default function Dashboard({
   const [error, setError] = useState('');
 
   // Overview stage selection + live QR product preview
+  const overviewHeroRef = useRef(null);
   const [selectedClassId, setSelectedClassId] = useState('');
   const [stageQrUrl, setStageQrUrl] = useState('');
   const [stageQrMeta, setStageQrMeta] = useState(null);
@@ -105,6 +106,28 @@ export default function Dashboard({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Passive rAF Shrinking Hero scroll driver for Overview stage
+  useEffect(() => {
+    if (viewMode !== 'overview') return;
+    let rafId = 0;
+    const update = () => {
+      rafId = 0;
+      const el = overviewHeroRef.current;
+      if (!el) return;
+      const progress = Math.max(0, Math.min(1, window.scrollY / 280));
+      el.style.setProperty('--hero-shrink', progress.toFixed(4));
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [viewMode, loading, primaryLive?.id, selectedCourse?.id]);
 
   // Show actual live rotating QR code on Overview when a session is active,
   // or a crisp preview QR for the selected course when ready to launch
@@ -380,9 +403,13 @@ export default function Dashboard({
             </div>
           ) : primaryLive ? (
             /* Active / Paused Live Session — Actual Live QR on Stage */
-            <section className="rollcall-stage rollcall-stage-live" aria-label="Active attendance session">
+            <section
+              ref={overviewHeroRef}
+              className="rollcall-stage rollcall-stage-live hero-expand-reveal hero-shrink-target"
+              aria-label="Active attendance session"
+            >
               <div className="rollcall-stage-copy">
-                <div className="rollcall-live-status">
+                <div className="rollcall-live-status minimal-reveal" style={{ '--reveal-delay': '60ms' }}>
                   <span
                     className={`status-dot ${primaryLive.status === 'active' ? 'live' : 'paused'}`}
                   />
@@ -394,8 +421,12 @@ export default function Dashboard({
                 </div>
 
                 <h1 className="rollcall-headline">
-                  <span className="mono">{primaryLive.classCode}</span> attendance is{' '}
-                  {primaryLive.status === 'active' ? 'open' : 'paused'}
+                  <span className="typo-reveal-line">
+                    <span className="typo-reveal-inner" style={{ '--reveal-delay': '110ms' }}>
+                      <span className="mono">{primaryLive.classCode}</span> attendance is{' '}
+                      {primaryLive.status === 'active' ? 'open' : 'paused'}
+                    </span>
+                  </span>
                 </h1>
 
                 <div className="rollcall-live-counter">
@@ -454,12 +485,20 @@ export default function Dashboard({
             </section>
           ) : selectedCourse ? (
             /* Ready to Launch — Enlarged Main Feature */
-            <section className="rollcall-stage" aria-label="Start live QR attendance">
+            <section
+              ref={overviewHeroRef}
+              className="rollcall-stage hero-expand-reveal hero-shrink-target"
+              aria-label="Start live QR attendance"
+            >
               <div className="rollcall-stage-copy">
                 <h1 className="rollcall-headline">
-                  Project a live QR code for{' '}
-                  <span className="mono" style={{ color: 'var(--accent)' }}>
-                    {selectedCourse.code}
+                  <span className="typo-reveal-line">
+                    <span className="typo-reveal-inner" style={{ '--reveal-delay': '90ms' }}>
+                      Project a live QR code for{' '}
+                      <span className="mono" style={{ color: 'var(--accent)' }}>
+                        {selectedCourse.code}
+                      </span>
+                    </span>
                   </span>
                 </h1>
 
@@ -532,10 +571,17 @@ export default function Dashboard({
             </section>
           ) : (
             /* Empty Workspace — Single Clear Onboarding Action */
-            <section className="rollcall-stage rollcall-stage-empty">
+            <section
+              ref={overviewHeroRef}
+              className="rollcall-stage rollcall-stage-empty hero-expand-reveal hero-shrink-target"
+            >
               <div className="rollcall-stage-copy">
                 <h1 className="rollcall-headline">
-                  Create your first course to run QR roll call
+                  <span className="typo-reveal-line">
+                    <span className="typo-reveal-inner" style={{ '--reveal-delay': '90ms' }}>
+                      Create your first course to run QR roll call
+                    </span>
+                  </span>
                 </h1>
                 <p className="rollcall-desc">
                   Save a course code once, display a rotating QR code during lectures, and export attendance registers as CSV.

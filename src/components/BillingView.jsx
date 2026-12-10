@@ -214,6 +214,7 @@ export default function BillingView({
   const isOwner = billing?.status === 'owner';
 
   const displayPlans = plans.length > 0 ? [FREE_TRIAL_CARD, ...plans] : [];
+  const monthlyPlan = plans.find((p) => p.code === 'monthly') || null;
 
   const statusText = loading
     ? '—'
@@ -251,6 +252,27 @@ export default function BillingView({
                 ? '5 months'
                 : plan.periodLabel || '30 days';
 
+            // Dynamic price anchoring metrics (always synced with backend plan prices)
+            const hasSavings = !isTrialCard && Number(plan.savingsGhs) > 0;
+            const anchorPriceGhs = isTrialCard
+              ? monthlyPlan?.amountGhs || 0
+              : hasSavings
+              ? Math.round((plan.amountGhs + plan.savingsGhs) * 100) / 100
+              : 0;
+            const discountPct =
+              hasSavings && anchorPriceGhs > 0
+                ? Math.round((plan.savingsGhs / anchorPriceGhs) * 100)
+                : 0;
+            const monthsCount = Math.max(1, Math.round((plan.periodDays || 30) / 30));
+            const effectiveMonthlyGhs =
+              !isTrialCard && monthsCount > 1
+                ? Math.round((plan.amountGhs / monthsCount) * 100) / 100
+                : null;
+            const freeMonthsApprox =
+              hasSavings && monthlyPlan?.amountGhs > 0
+                ? Math.round((plan.savingsGhs / monthlyPlan.amountGhs) * 10) / 10
+                : 0;
+
             return (
               <div
                 key={plan.code}
@@ -271,16 +293,39 @@ export default function BillingView({
                       {formatGhs(plan.amountGhs)}
                     </span>
                     <span className="billing-plan-card-period">/{shortPeriod}</span>
+                    {anchorPriceGhs > plan.amountGhs && (
+                      <span
+                        className="billing-price-anchor tnum"
+                        aria-label={`Regular price ${formatGhs(anchorPriceGhs)}`}
+                      >
+                        {formatGhs(anchorPriceGhs)}
+                      </span>
+                    )}
+                    {discountPct > 0 && (
+                      <span className="billing-save-badge tnum">Save {discountPct}%</span>
+                    )}
                   </div>
                   <div className="billing-plan-card-subprice">
-                    {plan.savingsGhs > 0 ? (
-                      <strong className="billing-plan-save-inline">
-                        Save {formatGhs(plan.savingsGhs)} vs monthly
-                      </strong>
+                    {isSemester && effectiveMonthlyGhs !== null ? (
+                      <span>
+                        <strong className="billing-plan-save-inline tnum">
+                          Just {formatGhs(effectiveMonthlyGhs)}/mo
+                        </strong>
+                        {hasSavings && (
+                          <>
+                            {' · '}
+                            {freeMonthsApprox === 1
+                              ? `Save ${formatGhs(plan.savingsGhs)} (1 month free)`
+                              : `Save ${formatGhs(plan.savingsGhs)}`}
+                          </>
+                        )}
+                      </span>
                     ) : isTrialCard ? (
-                      <span>&nbsp;</span>
+                      <span>Full Semester Pass access free for 30 days</span>
                     ) : (
-                      <span>Prepaid · No auto-renew</span>
+                      <span className="tnum">
+                        {formatGhs(plan.amountGhs)}/mo · Prepaid, no auto-renew
+                      </span>
                     )}
                   </div>
                 </div>

@@ -205,7 +205,7 @@ export default function AppShell({
           className="sidebar-brand"
           onClick={() => onNavigate(subscriptionLocked ? '/billing' : '/')}
         >
-          <BrandLogo size={30} />
+          <BrandLogo size={30} animated />
         </button>
 
         <nav className="sidebar-nav" aria-label="Primary navigation">

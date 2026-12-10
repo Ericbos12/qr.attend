@@ -506,6 +506,50 @@ export default function LoginView({
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
+  const [introState, setIntroState] = useState(() => {
+    try {
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      if (reduced || sessionStorage.getItem('attendqr_intro_played') === '1') {
+        return 'done';
+      }
+      sessionStorage.setItem('attendqr_intro_played', '1');
+      return 'playing';
+    } catch {
+      return 'done';
+    }
+  });
+  const heroExpandRef = useRef(null);
+
+  useEffect(() => {
+    if (introState !== 'playing') return;
+    const t1 = setTimeout(() => setIntroState('exiting'), 720);
+    const t2 = setTimeout(() => setIntroState('done'), 1180);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [introState]);
+
+  // Passive rAF Shrinking Hero scroll driver (0 -> 1, zero React re-renders)
+  useEffect(() => {
+    const el = heroExpandRef.current;
+    if (!el) return;
+    let rafId = 0;
+    const update = () => {
+      rafId = 0;
+      const progress = Math.max(0, Math.min(1, window.scrollY / 360));
+      el.style.setProperty('--hero-shrink', progress.toFixed(4));
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [mode]);
 
   const t = COPY[lang] || COPY.en;
   const activeLang = LANGUAGES.find((l) => l.code === lang) || LANGUAGES[0];
@@ -778,8 +822,21 @@ export default function LoginView({
 
   return (
     <div className={`auth-wati-page ${showSplitLanding ? 'is-signup' : 'is-centered'}`}>
+      {/* Cinematic Animated Logo Reveal Intro Curtain (plays once per browser session) */}
+      {introState !== 'done' && (
+        <div
+          className={`logo-intro-curtain ${introState === 'exiting' ? 'is-exiting' : ''}`}
+          aria-hidden="true"
+        >
+          <div className="logo-intro-center">
+            <BrandLogo size={54} animated />
+            <div className="logo-intro-tagline">Verified classroom attendance</div>
+          </div>
+        </div>
+      )}
+
       {/* Clean top bar with AttendQR logo & Language selector pill */}
-      <header className="auth-wati-topbar">
+      <header className="auth-wati-topbar minimal-reveal" style={{ '--reveal-delay': '40ms' }}>
         <a
           href="/"
           className="auth-wati-logo-link"
@@ -788,7 +845,7 @@ export default function LoginView({
             switchMode('login');
           }}
         >
-          <BrandLogo size={32} />
+          <BrandLogo size={32} animated />
         </a>
 
         <div className="auth-wati-topbar-actions" ref={langMenuRef}>
@@ -838,30 +895,53 @@ export default function LoginView({
         {/* PUBLIC HOME (LOGIN & SIGN UP) — 2-column split so visitors & reviewers clearly see what AttendQR does without logging in */}
         {showSplitLanding ? (
           <div style={{ width: '100%' }}>
-          <div className="auth-split-grid">
+          <div ref={heroExpandRef} className="auth-split-grid hero-expand-reveal hero-shrink-target">
             {/* Compact mobile intro so first-time mobile visitors immediately know what AttendQR is */}
-            <div className="auth-mobile-about">
+            <div className="auth-mobile-about minimal-reveal" style={{ '--reveal-delay': '80ms' }}>
               <span className="auth-about-eyebrow">{t.mobileAboutEyebrow}</span>
               <h1 className="auth-mobile-about-title">
-                {t.heroTitleLine1}{' '}
-                <span className="auth-hero-accent">{t.heroTitleAccent}</span>
+                <span className="typo-reveal-line">
+                  <span className="typo-reveal-inner" style={{ '--reveal-delay': '110ms' }}>
+                    {t.heroTitleLine1}
+                  </span>
+                </span>{' '}
+                <span className="typo-reveal-line">
+                  <span className="typo-reveal-inner auth-hero-accent" style={{ '--reveal-delay': '190ms' }}>
+                    {t.heroTitleAccent}
+                  </span>
+                </span>
               </h1>
               <p className="auth-mobile-about-text">{t.mobileAboutText}</p>
             </div>
 
             {/* Desktop left column (and mobile full overview below card) */}
             <section className="auth-split-hero" aria-label={t.aboutEyebrow}>
-              <span className="auth-about-eyebrow">{t.aboutEyebrow}</span>
+              <span className="auth-about-eyebrow minimal-reveal" style={{ '--reveal-delay': '60ms' }}>
+                {t.aboutEyebrow}
+              </span>
               <h1 className="auth-hero-title">
-                {t.heroTitleLine1}
-                <br />
-                <span className="auth-hero-accent">{t.heroTitleAccent}</span>
+                <span className="typo-reveal-line">
+                  <span className="typo-reveal-inner" style={{ '--reveal-delay': '110ms' }}>
+                    {t.heroTitleLine1}
+                  </span>
+                </span>
+                <span className="typo-reveal-line">
+                  <span className="typo-reveal-inner auth-hero-accent" style={{ '--reveal-delay': '210ms' }}>
+                    {t.heroTitleAccent}
+                  </span>
+                </span>
               </h1>
-              <p className="auth-hero-lead">{t.heroLead}</p>
+              <p className="auth-hero-lead minimal-reveal" style={{ '--reveal-delay': '280ms' }}>
+                {t.heroLead}
+              </p>
 
               <ul className="auth-hero-list">
-                {t.highlights.map((item) => (
-                  <li key={item.bold} className="auth-hero-item">
+                {t.highlights.map((item, idx) => (
+                  <li
+                    key={item.bold}
+                    className="auth-hero-item minimal-reveal"
+                    style={{ '--reveal-delay': `${320 + idx * 55}ms` }}
+                  >
                     <span className="auth-hero-check" aria-hidden="true">
                       <CheckCircle2 size={20} strokeWidth={2.2} />
                     </span>
@@ -872,14 +952,14 @@ export default function LoginView({
                 ))}
               </ul>
 
-              <div className="auth-hero-callout">
+              <div className="auth-hero-callout minimal-reveal" style={{ '--reveal-delay': '520ms' }}>
                 <p className="auth-hero-callout-quote">
                   <strong>{t.howItWorksBold}</strong> {t.howItWorksText}
                 </p>
                 <span className="auth-hero-callout-meta">{t.calloutMeta}</span>
               </div>
 
-              <div className="auth-hero-trust">
+              <div className="auth-hero-trust minimal-reveal" style={{ '--reveal-delay': '580ms' }}>
                 <p className="auth-hero-trust-label">{t.trustLabel}</p>
                 <div className="auth-hero-badges">
                   {t.badges.map((label, idx) => {
@@ -897,7 +977,8 @@ export default function LoginView({
 
             {/* Right column: Clean White Login or Sign-Up Card */}
             <section
-              className="auth-wati-card auth-signup-card"
+              className="auth-wati-card auth-signup-card minimal-reveal"
+              style={{ '--reveal-delay': '180ms' }}
               aria-label={isRegister ? t.signupTitle : t.loginTitle}
             >
               <div className="auth-card-head">

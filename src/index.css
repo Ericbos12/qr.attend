@@ -2621,6 +2621,8 @@ tbody tr:hover td {
 }
 
 .auth-wati-topbar {
+  position: relative;
+  z-index: 30;
   width: 100%;
   max-width: 1240px;
   margin: 0 auto;
@@ -2768,12 +2770,12 @@ tbody tr:hover td {
 }
 
 .auth-hero-title {
-  font-size: clamp(2rem, 3.1vw, 2.6rem);
-  font-weight: 700;
-  line-height: 1.16;
-  letter-spacing: -0.03em;
+  font-size: clamp(2.15rem, 3.4vw, 2.85rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
   color: var(--ink);
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .auth-hero-accent {
@@ -4128,11 +4130,32 @@ textarea:focus-visible {
   font-weight: 500;
 }
 
+.billing-price-anchor {
+  margin-left: 4px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: #94a3b8;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.billing-save-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
 .billing-plan-card-subprice {
-  margin-top: 6px;
+  margin-top: 7px;
   font-size: 0.8rem;
   color: #64748b;
-  min-height: 1.25em;
+  min-height: 1.3em;
 }
 
 .billing-plan-save-inline {
@@ -4328,5 +4351,213 @@ textarea:focus-visible {
   }
   .billing-onboarding-main {
     padding: 24px 16px 40px;
+  }
+}
+
+/* ==========================================
+   CINEMATIC MOTION SYSTEM
+   1. Animated Logo Reveal
+   2. Minimal Hero Reveal
+   3. Bold Typography Reveal
+   4. Expanding Hero Reveal
+   5. Scroll-Linked Shrinking Hero
+   ========================================== */
+
+/* 1. Animated Logo Reveal (QR brackets draw in + pixels pop + wordmark slides out) */
+.brand-mark-svg.is-animated .brand-bracket {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: logoBracketDraw 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.brand-mark-svg.is-animated .brand-bracket-1 { animation-delay: 0.04s; }
+.brand-mark-svg.is-animated .brand-bracket-2 { animation-delay: 0.1s; }
+.brand-mark-svg.is-animated .brand-bracket-3 { animation-delay: 0.16s; }
+.brand-mark-svg.is-animated .brand-bracket-4 { animation-delay: 0.22s; }
+
+.brand-mark-svg.is-animated .brand-qr-core {
+  opacity: 0;
+  transform-origin: center;
+  animation: logoCoreReveal 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.14s forwards;
+}
+
+.brand-mark-svg.is-animated .brand-px {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: logoPixelPop 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.brand-mark-svg.is-animated .brand-px-1 { animation-delay: 0.24s; }
+.brand-mark-svg.is-animated .brand-px-2 { animation-delay: 0.3s; }
+.brand-mark-svg.is-animated .brand-px-3 { animation-delay: 0.36s; }
+.brand-mark-svg.is-animated .brand-px-4 { animation-delay: 0.42s; }
+
+.brand-wordmark-mask {
+  overflow: hidden;
+  display: inline-flex;
+}
+
+.brand-logo-wrap.is-animated .brand-wordmark-inner {
+  display: inline-flex;
+  align-items: baseline;
+  opacity: 0;
+  transform: translateY(105%);
+  animation: logoWordmarkSlide 0.56s cubic-bezier(0.16, 1, 0.3, 1) 0.2s forwards;
+}
+
+@keyframes logoBracketDraw {
+  0% { stroke-dashoffset: 100; opacity: 0.2; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes logoCoreReveal {
+  0% { opacity: 0; transform: scale(0.86); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes logoPixelPop {
+  0% { opacity: 0; transform: scale(0.25); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes logoWordmarkSlide {
+  0% { opacity: 0; transform: translateY(105%); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+/* First-visit full-screen Animated Logo Reveal curtain that expands away into the Hero */
+.logo-intro-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background:
+    radial-gradient(ellipse 65% 50% at 50% 45%, rgba(37, 99, 235, 0.08) 0%, transparent 65%),
+    #f6f8fb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.44s cubic-bezier(0.16, 1, 0.3, 1), transform 0.44s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.logo-intro-curtain.is-exiting {
+  opacity: 0;
+  transform: scale(1.06);
+  pointer-events: none;
+}
+
+.logo-intro-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.logo-intro-tagline {
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-muted);
+  opacity: 0;
+  transform: translateY(10px);
+  animation: minimalFadeUp 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.32s forwards;
+}
+
+/* 2. Minimal Hero Reveal (staggered soft fade + gentle lift) */
+.minimal-reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  animation: minimalFadeUp 0.62s cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms) forwards;
+}
+
+@keyframes minimalFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 3. Bold Typography Reveal (masked line-by-line baseline rise) */
+.typo-reveal-line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+.typo-reveal-inner {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(108%);
+  animation: typoLineRise 0.72s cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms) forwards;
+}
+
+@keyframes typoLineRise {
+  from {
+    opacity: 0;
+    transform: translateY(108%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 4. Expanding Hero Reveal (clips and expands smoothly outward into place; releases transform on finish) */
+.hero-expand-reveal {
+  animation: heroExpandIn 0.78s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes heroExpandIn {
+  from {
+    opacity: 0;
+    clip-path: inset(3% 3% 3% 3% round 34px);
+    transform: scale(0.955);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0% 0% 0% 0% round 24px);
+    transform: scale(1);
+  }
+}
+
+/* 5. Scroll-Linked Shrinking Hero (driven by passive rAF --hero-shrink: 0..1) */
+.hero-shrink-target {
+  --hero-shrink: 0;
+  transform-origin: center top;
+  will-change: transform, opacity;
+  transform:
+    scale(calc(1 - var(--hero-shrink) * 0.035))
+    translateY(calc(var(--hero-shrink) * -10px));
+  opacity: calc(1 - var(--hero-shrink) * 0.14);
+  transition: transform 0.08s linear, opacity 0.08s linear;
+}
+
+/* Respect OS accessibility preference for reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark-svg.is-animated .brand-bracket,
+  .brand-mark-svg.is-animated .brand-qr-core,
+  .brand-mark-svg.is-animated .brand-px,
+  .brand-logo-wrap.is-animated .brand-wordmark-inner,
+  .logo-intro-tagline,
+  .minimal-reveal,
+  .typo-reveal-inner,
+  .hero-expand-reveal {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+    clip-path: none !important;
+  }
+  .logo-intro-curtain {
+    display: none !important;
+  }
+  .hero-shrink-target {
+    transform: none !important;
+    opacity: 1 !important;
   }
 }
