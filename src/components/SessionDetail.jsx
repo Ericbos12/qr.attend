@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
   Download,
@@ -14,10 +15,20 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { exportSessionPdf } from '../pdfExport';
+import {
+  AnimatedNumber,
+  EASE_OUT,
+  MotionModal,
+  PresenceCollapse,
+  SPRING_MICRO,
+  StaggerGroup,
+  StaggerItem,
+} from '../motion';
 import { useFeedback } from './UiFeedback';
 
 export default function SessionDetail({ sessionId, teacher = null, onBack, onOpenProjector, onSessionLoaded }) {
   const { toast, confirm } = useFeedback();
+  const prefersReduced = useReducedMotion();
   const [session, setSession] = useState(null);
   const [records, setRecords] = useState([]);
   const [search, setSearch] = useState('');
@@ -183,7 +194,9 @@ export default function SessionDetail({ sessionId, teacher = null, onBack, onOpe
 
   return (
     <div>
-      {error && <div className="alert alert-error">{error}</div>}
+      <PresenceCollapse show={Boolean(error)}>
+        <div className="alert alert-error">{error}</div>
+      </PresenceCollapse>
 
       {/* Top Action Strip */}
       <div className="page-header no-print" style={{ marginBottom: 20 }}>
@@ -279,28 +292,32 @@ export default function SessionDetail({ sessionId, teacher = null, onBack, onOpe
             </p>
           </div>
 
-          <div className="summary-strip" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-            <div className="summary-cell">
+          <StaggerGroup className="summary-strip" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+            <StaggerItem className="summary-cell">
               <div className="summary-label">Total Recorded</div>
-              <div className="summary-value">{records.length}</div>
-            </div>
-            <div className="summary-cell">
+              <div className="summary-value">
+                <AnimatedNumber value={records.length} />
+              </div>
+            </StaggerItem>
+            <StaggerItem className="summary-cell">
               <div className="summary-label">On Time</div>
               <div className="summary-value" style={{ color: 'var(--ok)' }}>
-                {onTimeCount}
+                <AnimatedNumber value={onTimeCount} />
               </div>
-            </div>
-            <div className="summary-cell">
+            </StaggerItem>
+            <StaggerItem className="summary-cell">
               <div className="summary-label">Late</div>
               <div className="summary-value" style={{ color: lateCount > 0 ? 'var(--warn)' : 'var(--ink)' }}>
-                {lateCount}
+                <AnimatedNumber value={lateCount} />
               </div>
-            </div>
-            <div className="summary-cell">
+            </StaggerItem>
+            <StaggerItem className="summary-cell">
               <div className="summary-label">Manual Entries</div>
-              <div className="summary-value">{manualCount}</div>
-            </div>
-          </div>
+              <div className="summary-value">
+                <AnimatedNumber value={manualCount} />
+              </div>
+            </StaggerItem>
+          </StaggerGroup>
 
           <div className="section-header no-print">
             <div style={{ position: 'relative', flex: 1, maxWidth: 320 }}>
@@ -343,52 +360,62 @@ export default function SessionDetail({ sessionId, teacher = null, onBack, onOpe
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.map((rec, idx) => (
-                      <tr key={rec.id}>
-                        <td className="tnum" style={{ color: 'var(--ink-muted)' }}>
-                          {filtered.length - idx}
-                        </td>
-                        <td className="mono" style={{ fontWeight: 600 }}>
-                          {rec.studentId}
-                        </td>
-                        <td>
-                          <div style={{ fontWeight: 500 }}>{rec.studentName}</div>
-                          {rec.note && (
-                            <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>{rec.note}</div>
-                          )}
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className={`status-toggle-btn ${rec.status === 'late' ? 'is-late' : 'is-present'}`}
-                            onClick={() => handleToggleStatus(rec)}
-                            title="Click to switch Present / Late"
-                          >
-                            {rec.status === 'late' ? 'Late' : 'Present'}
-                          </button>
-                        </td>
-                        <td style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-                          {rec.method === 'qr' ? 'QR scan' : 'Manual'}
-                        </td>
-                        <td className="tnum" style={{ fontSize: '0.84rem', color: 'var(--ink-muted)' }}>
-                          {new Date(rec.checkedInAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            second: '2-digit',
-                          })}
-                        </td>
-                        <td className="no-print" style={{ textAlign: 'right' }}>
-                          <button
-                            type="button"
-                            className="btn btn-ghost icon-btn"
-                            onClick={() => handleRemoveRecord(rec)}
-                            title="Remove record"
-                          >
-                            <Trash2 size={15} strokeWidth={1.75} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    <AnimatePresence initial={false}>
+                      {filtered.map((rec, idx) => (
+                        <motion.tr
+                          key={rec.id}
+                          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -12 }}
+                          transition={{ duration: 0.2, ease: EASE_OUT }}
+                        >
+                          <td className="tnum" style={{ color: 'var(--ink-muted)' }}>
+                            {filtered.length - idx}
+                          </td>
+                          <td className="mono" style={{ fontWeight: 600 }}>
+                            {rec.studentId}
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 500 }}>{rec.studentName}</div>
+                            {rec.note && (
+                              <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>{rec.note}</div>
+                            )}
+                          </td>
+                          <td>
+                            <motion.button
+                              type="button"
+                              className={`status-toggle-btn ${rec.status === 'late' ? 'is-late' : 'is-present'}`}
+                              onClick={() => handleToggleStatus(rec)}
+                              whileTap={prefersReduced ? undefined : { scale: 0.94 }}
+                              transition={SPRING_MICRO}
+                              title="Click to switch Present / Late"
+                            >
+                              {rec.status === 'late' ? 'Late' : 'Present'}
+                            </motion.button>
+                          </td>
+                          <td style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+                            {rec.method === 'qr' ? 'QR scan' : 'Manual'}
+                          </td>
+                          <td className="tnum" style={{ fontSize: '0.84rem', color: 'var(--ink-muted)' }}>
+                            {new Date(rec.checkedInAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              second: '2-digit',
+                            })}
+                          </td>
+                          <td className="no-print" style={{ textAlign: 'right' }}>
+                            <button
+                              type="button"
+                              className="btn btn-ghost icon-btn"
+                              onClick={() => handleRemoveRecord(rec)}
+                              title="Remove record"
+                            >
+                              <Trash2 size={15} strokeWidth={1.75} />
+                            </button>
+                          </td>
+                        </motion.tr>
+                      ))}
+                    </AnimatePresence>
                   </tbody>
                 </table>
               </div>
@@ -397,69 +424,65 @@ export default function SessionDetail({ sessionId, teacher = null, onBack, onOpe
         </>
       )}
 
-      {showAdd && (
-        <div className="modal-backdrop" onClick={() => setShowAdd(false)}>
-          <div className="modal modal-animate" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">Manual Attendance Entry</h3>
-              <button type="button" className="btn btn-ghost icon-btn" onClick={() => setShowAdd(false)}>
-                <X size={16} />
-              </button>
-            </div>
-            <form onSubmit={handleManualAdd}>
-              <div className="form-group">
-                <label className="form-label">Student ID *</label>
-                <input
-                  className="input mono"
-                  placeholder="STU-2026-041"
-                  value={addForm.studentId}
-                  onChange={(e) => setAddForm({ ...addForm, studentId: e.target.value })}
-                  required
-                  autoFocus
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Full Name *</label>
-                <input
-                  className="input"
-                  placeholder="Kwame Boateng"
-                  value={addForm.studentName}
-                  onChange={(e) => setAddForm({ ...addForm, studentName: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Status</label>
-                <select
-                  className="select"
-                  value={addForm.status}
-                  onChange={(e) => setAddForm({ ...addForm, status: e.target.value })}
-                >
-                  <option value="present">Present (On Time)</option>
-                  <option value="late">Late</option>
-                </select>
-              </div>
-              <div className="form-group">
-                <label className="form-label">Note (Optional)</label>
-                <input
-                  className="input"
-                  placeholder="Phone unavailable"
-                  value={addForm.note}
-                  onChange={(e) => setAddForm({ ...addForm, note: e.target.value })}
-                />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowAdd(false)}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Add to Register
-                </button>
-              </div>
-            </form>
-          </div>
+      <MotionModal open={showAdd} onClose={() => setShowAdd(false)}>
+        <div className="modal-header">
+          <h3 className="modal-title">Manual Attendance Entry</h3>
+          <button type="button" className="btn btn-ghost icon-btn" onClick={() => setShowAdd(false)}>
+            <X size={16} />
+          </button>
         </div>
-      )}
+        <form onSubmit={handleManualAdd}>
+          <div className="form-group">
+            <label className="form-label">Student ID *</label>
+            <input
+              className="input mono"
+              placeholder="STU-2026-041"
+              value={addForm.studentId}
+              onChange={(e) => setAddForm({ ...addForm, studentId: e.target.value })}
+              required
+              autoFocus
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Full Name *</label>
+            <input
+              className="input"
+              placeholder="Kwame Boateng"
+              value={addForm.studentName}
+              onChange={(e) => setAddForm({ ...addForm, studentName: e.target.value })}
+              required
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Status</label>
+            <select
+              className="select"
+              value={addForm.status}
+              onChange={(e) => setAddForm({ ...addForm, status: e.target.value })}
+            >
+              <option value="present">Present (On Time)</option>
+              <option value="late">Late</option>
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Note (Optional)</label>
+            <input
+              className="input"
+              placeholder="Phone unavailable"
+              value={addForm.note}
+              onChange={(e) => setAddForm({ ...addForm, note: e.target.value })}
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+            <button type="button" className="btn btn-secondary" onClick={() => setShowAdd(false)}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary">
+              Add to Register
+            </button>
+          </div>
+        </form>
+      </MotionModal>
     </div>
   );
 }

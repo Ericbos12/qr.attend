@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import QRCode from 'qrcode';
 import {
   QrCode,
@@ -19,6 +20,14 @@ import {
 import { api } from '../api';
 import { getBestGeoPosition, parseLatLngText } from '../geo';
 import { exportSessionPdf } from '../pdfExport';
+import {
+  AnimatedNumber,
+  MotionModal,
+  PresenceCollapse,
+  SPRING_SNAPPY,
+  StaggerGroup,
+  StaggerItem,
+} from '../motion';
 import { useFeedback } from './UiFeedback';
 
 export default function Dashboard({
@@ -431,7 +440,9 @@ export default function Dashboard({
 
   return (
     <div>
-      {error && <div className="alert alert-error">{error}</div>}
+      <PresenceCollapse show={Boolean(error)}>
+        <div className="alert alert-error">{error}</div>
+      </PresenceCollapse>
 
       {/* ==========================================
           OVERVIEW — PRODUCT-FIRST ROLL-CALL STAGE
@@ -478,7 +489,9 @@ export default function Dashboard({
                 </h1>
 
                 <div className="rollcall-live-counter">
-                  <span className="rollcall-big-num tnum">{primaryLive.attendeeCount}</span>
+                  <span className="rollcall-big-num tnum">
+                    <AnimatedNumber value={primaryLive.attendeeCount} />
+                  </span>
                   <span className="rollcall-big-unit">
                     {primaryLive.attendeeCount === 1 ? 'student recorded' : 'students recorded'}
                     {primaryLive.lateCount > 0 ? ` · ${primaryLive.lateCount} late` : ''}
@@ -519,9 +532,11 @@ export default function Dashboard({
                     <span className="skeleton" style={{ width: 196, height: 196 }} />
                   )}
                   <div className="rollcall-qr-bar">
-                    <div
+                    <motion.div
                       className="rollcall-qr-bar-fill"
-                      style={{ width: `${stageProgressPct}%` }}
+                      style={{ width: '100%', transformOrigin: 'left' }}
+                      animate={{ scaleX: Math.max(0, Math.min(1, stageProgressPct / 100)) }}
+                      transition={{ duration: 0.2, ease: 'linear' }}
                     />
                   </div>
                   <div className="rollcall-qr-caption tnum">
@@ -649,28 +664,34 @@ export default function Dashboard({
           )}
 
           {/* Compact Tabular Key Numbers (grouped cleanly by spacing) */}
-          <div className="metrics-strip">
-            <div className="metric-item">
-              <span className="metric-num tnum">{classes.length}</span>
+          <StaggerGroup className="metrics-strip">
+            <StaggerItem className="metric-item">
+              <span className="metric-num tnum">
+                <AnimatedNumber value={classes.length} />
+              </span>
               <span className="metric-label">Courses</span>
-            </div>
-            <div className="metric-item">
+            </StaggerItem>
+            <StaggerItem className="metric-item">
               <span className="metric-num tnum" style={{ color: activeCount > 0 ? 'var(--ok)' : 'var(--ink)' }}>
-                {activeCount}
+                <AnimatedNumber value={activeCount} />
               </span>
               <span className="metric-label">Open now</span>
-            </div>
-            <div className="metric-item">
-              <span className="metric-num tnum">{totalCheckIns}</span>
+            </StaggerItem>
+            <StaggerItem className="metric-item">
+              <span className="metric-num tnum">
+                <AnimatedNumber value={totalCheckIns} />
+              </span>
               <span className="metric-label">Check-ins</span>
-            </div>
-            <div className="metric-item">
-              <span className="metric-num tnum">{sessions.length}</span>
+            </StaggerItem>
+            <StaggerItem className="metric-item">
+              <span className="metric-num tnum">
+                <AnimatedNumber value={sessions.length} />
+              </span>
               <span className="metric-label">
                 {sessions.length > 0 ? `Sessions (${avgPerSession} avg)` : 'Sessions held'}
               </span>
-            </div>
-          </div>
+            </StaggerItem>
+          </StaggerGroup>
 
           {/* Two-Column Workspace Lists — Grouped by Spacing, Zero Filler Badges */}
           <div className="overview-bottom-grid">
@@ -919,9 +940,9 @@ export default function Dashboard({
               </button>
             </div>
           ) : (
-            <div className="courses-grid">
+            <StaggerGroup className="courses-grid">
               {classes.map((cls) => (
-                <div className="course-card" key={cls.id}>
+                <StaggerItem className="course-card" key={cls.id} hoverLift>
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <span className="course-code-text mono">{cls.code}</span>
@@ -979,9 +1000,9 @@ export default function Dashboard({
                       <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
                     </button>
                   </div>
-                </div>
+                </StaggerItem>
               ))}
-            </div>
+            </StaggerGroup>
           )}
         </>
       )}
@@ -1017,10 +1038,20 @@ export default function Dashboard({
                 <button
                   key={st}
                   type="button"
-                  className={`seg-btn ${statusFilter === st ? 'active' : ''}`}
+                  className={`seg-btn motion-seg-btn ${statusFilter === st ? 'active' : ''}`}
                   onClick={() => setStatusFilter(st)}
                 >
-                  {st === 'all' ? 'All' : st === 'active' ? 'Open' : st === 'paused' ? 'Paused' : 'Closed'}
+                  {statusFilter === st && (
+                    <motion.span
+                      layoutId="sessions-filter-pill"
+                      className="motion-seg-pill"
+                      transition={SPRING_SNAPPY}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="motion-seg-label">
+                    {st === 'all' ? 'All' : st === 'active' ? 'Open' : st === 'paused' ? 'Paused' : 'Closed'}
+                  </span>
                 </button>
               ))}
             </div>
@@ -1181,68 +1212,68 @@ export default function Dashboard({
       )}
 
       {/* Modal: Create / Edit Course */}
-      {showCourseModal && (
-        <div className="modal-backdrop" onClick={() => setShowCourseModal(false)}>
-          <div className="modal modal-animate" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">{editingClassId ? 'Edit course' : 'Add course'}</h3>
-              <button type="button" className="btn btn-ghost icon-btn" onClick={() => setShowCourseModal(false)}>
-                <X size={16} strokeWidth={1.75} />
-              </button>
-            </div>
-            <form onSubmit={handleSaveCourse}>
-              <div className="form-group">
-                <label className="form-label">Course code *</label>
-                <input
-                  className="input mono"
-                  placeholder="CS 201"
-                  value={courseForm.code}
-                  onChange={(e) => setCourseForm({ ...courseForm, code: e.target.value })}
-                  required
-                  autoFocus
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Course title *</label>
-                <input
-                  className="input"
-                  placeholder="Data Structures & Algorithms"
-                  value={courseForm.name}
-                  onChange={(e) => setCourseForm({ ...courseForm, name: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Room or venue</label>
-                <input
-                  className="input"
-                  placeholder="Lecture Hall B"
-                  value={courseForm.room}
-                  onChange={(e) => setCourseForm({ ...courseForm, room: e.target.value })}
-                />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowCourseModal(false)}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={savingCourse}>
-                  {savingCourse && <Loader2 size={15} strokeWidth={1.75} className="spin" />}
-                  {savingCourse
-                    ? 'Saving...'
-                    : editingClassId
-                    ? 'Save changes'
-                    : 'Save course'}
-                </button>
-              </div>
-            </form>
-          </div>
+      <MotionModal open={showCourseModal} onClose={() => setShowCourseModal(false)}>
+        <div className="modal-header">
+          <h3 className="modal-title">{editingClassId ? 'Edit course' : 'Add course'}</h3>
+          <button type="button" className="btn btn-ghost icon-btn" onClick={() => setShowCourseModal(false)}>
+            <X size={16} strokeWidth={1.75} />
+          </button>
         </div>
-      )}
+        <form onSubmit={handleSaveCourse}>
+          <div className="form-group">
+            <label className="form-label">Course code *</label>
+            <input
+              className="input mono"
+              placeholder="CS 201"
+              value={courseForm.code}
+              onChange={(e) => setCourseForm({ ...courseForm, code: e.target.value })}
+              required
+              autoFocus
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Course title *</label>
+            <input
+              className="input"
+              placeholder="Data Structures & Algorithms"
+              value={courseForm.name}
+              onChange={(e) => setCourseForm({ ...courseForm, name: e.target.value })}
+              required
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Room or venue</label>
+            <input
+              className="input"
+              placeholder="Lecture Hall B"
+              value={courseForm.room}
+              onChange={(e) => setCourseForm({ ...courseForm, room: e.target.value })}
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
+            <button type="button" className="btn btn-secondary" onClick={() => setShowCourseModal(false)}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={savingCourse}>
+              {savingCourse && <Loader2 size={15} strokeWidth={1.75} className="spin" />}
+              {savingCourse
+                ? 'Saving...'
+                : editingClassId
+                ? 'Save changes'
+                : 'Save course'}
+            </button>
+          </div>
+        </form>
+      </MotionModal>
 
       {/* Modal: Start Attendance Session */}
-      {startTargetClass && (
-        <div className="modal-backdrop" onClick={() => setStartTargetClass(null)}>
-          <div className="modal modal-animate" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+      <MotionModal
+        open={Boolean(startTargetClass)}
+        onClose={() => setStartTargetClass(null)}
+        style={{ maxWidth: 480 }}
+      >
+        {startTargetClass && (
+          <>
             <div className="modal-header">
               <h3 className="modal-title">Start live QR attendance</h3>
               <button type="button" className="btn btn-ghost icon-btn" onClick={() => setStartTargetClass(null)}>
@@ -1412,7 +1443,7 @@ export default function Dashboard({
                       )}
                     </div>
                   </div>
-                  {hasSemesterAccess && sessionConfig.geoCoords && (
+                  <PresenceCollapse show={Boolean(hasSemesterAccess && sessionConfig.geoCoords)}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
                       <label htmlFor="geo-radius-select" className="form-hint" style={{ whiteSpace: 'nowrap' }}>
                         Allowed radius:
@@ -1432,17 +1463,17 @@ export default function Dashboard({
                         <option value={500}>500m (Campus building)</option>
                       </select>
                     </div>
-                  )}
-                  {hasSemesterAccess && geoStatus && (
+                  </PresenceCollapse>
+                  <PresenceCollapse show={Boolean(hasSemesterAccess && geoStatus)}>
                     <div className="tnum" style={{ fontSize: '0.78rem', color: 'var(--ok)', fontWeight: 600, marginTop: 6 }}>
                       {geoStatus}
                     </div>
-                  )}
-                  {hasSemesterAccess && geoWarning && (
+                  </PresenceCollapse>
+                  <PresenceCollapse show={Boolean(hasSemesterAccess && geoWarning)}>
                     <div style={{ fontSize: '0.78rem', color: 'var(--warn)', marginTop: 6, lineHeight: 1.45 }}>
                       {geoWarning}
                     </div>
-                  )}
+                  </PresenceCollapse>
                   {hasSemesterAccess && (
                     <div style={{ marginTop: 8 }}>
                       {!showManualCoords ? (
@@ -1496,9 +1527,9 @@ export default function Dashboard({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionModal>
     </div>
   );
 }

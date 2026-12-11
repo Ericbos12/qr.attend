@@ -1140,7 +1140,7 @@ i {
 .rollcall-qr-bar-fill {
   height: 100%;
   background: var(--accent);
-  transition: width 0.2s linear;
+  will-change: transform;
 }
 
 .rollcall-qr-caption {
@@ -3513,7 +3513,7 @@ tbody tr:hover td {
 .countdown-fill {
   height: 100%;
   background: #1d4ed8;
-  transition: width 0.16s linear;
+  will-change: transform;
 }
 
 .projector-sidebar {
@@ -4458,9 +4458,6 @@ textarea:focus-visible {
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--ink-muted);
-  opacity: 0;
-  transform: translateY(10px);
-  animation: minimalFadeUp 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.32s forwards;
 }
 
 /* 2. Minimal Hero Reveal (staggered soft fade + gentle lift) */
@@ -4560,4 +4557,70 @@ textarea:focus-visible {
     transform: none !important;
     opacity: 1 !important;
   }
+}
+
+/* ==========================================
+   MOTION (motion/react) SUPPORTING PRIMITIVES
+   ========================================== */
+.sidebar-link.motion-sidebar-link {
+  position: relative;
+  isolation: isolate;
+}
+
+.sidebar-link.motion-sidebar-link.active {
+  background: transparent;
+}
+
+.sidebar-link.motion-sidebar-link.active:hover {
+  background: transparent;
+}
+
+.sidebar-active-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.sidebar-link-content {
+  position: relative;
+  z-index: 1;
+}
+
+.motion-seg-btn {
+  position: relative;
+  isolation: isolate;
+}
+
+.seg-btn.motion-seg-btn.active,
+.owner-filter-tab.motion-seg-btn.active {
+  background: transparent;
+  box-shadow: none;
+}
+
+.motion-seg-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-seg-inner);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.motion-seg-label {
+  position: relative;
+  z-index: 1;
+}
+
+.toast.motion-toast {
+  animation: none;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.toast.motion-toast:active {
+  cursor: grabbing;
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, AlertCircle } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AlertCircle } from 'lucide-react';
 import {
   api,
   clearStudentProfile,
@@ -8,10 +9,20 @@ import {
   saveStudentProfile,
 } from '../api';
 import { getBestGeoPosition } from '../geo';
+import {
+  AnimatedCheckmark,
+  EASE_OUT,
+  PresenceCollapse,
+  SPRING_MICRO,
+  SPRING_SMOOTH,
+  StaggerGroup,
+  StaggerItem,
+} from '../motion';
 import BrandLogo from './BrandLogo';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
 
 export default function StudentCheckIn({ onGoHome }) {
+  const prefersReduced = useReducedMotion();
   const saved = getSavedStudentProfile();
   const [studentId, setStudentId] = useState(saved?.studentId || '');
   const [studentName, setStudentName] = useState(saved?.studentName || '');
@@ -23,6 +34,7 @@ export default function StudentCheckIn({ onGoHome }) {
   const [claimState, setClaimState] = useState('verifying'); // 'verifying' | 'ready' | 'blocked'
   const [ticketId, setTicketId] = useState('');
   const [ticketExpiresAt, setTicketExpiresAt] = useState(0);
+  const [ticketTotalSec, setTicketTotalSec] = useState(120);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [sessionInfo, setSessionInfo] = useState(null);
   const [blockReason, setBlockReason] = useState('');
@@ -72,6 +84,7 @@ export default function StudentCheckIn({ onGoHome }) {
             ? Math.max(1000, res.expiresAt - res.serverTime)
             : Math.max(1000, res.expiresAt - Date.now());
         setTicketId(res.ticketId);
+        setTicketTotalSec(Math.max(1, Math.ceil(durationMs / 1000)));
         setTicketExpiresAt(Date.now() + durationMs);
         setSessionInfo(res.session);
         setClaimState('ready');
@@ -149,9 +162,18 @@ export default function StudentCheckIn({ onGoHome }) {
     }
   }
 
+  const viewKey = receipt ? 'receipt' : claimState;
+  const countdownRatio =
+    ticketTotalSec > 0 ? Math.max(0, Math.min(1, secondsLeft / ticketTotalSec)) : 0;
+
   return (
     <div className="student-page">
-      <div className="student-card">
+      <motion.div
+        className="student-card"
+        initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={SPRING_SMOOTH}
+      >
         {/* Header */}
         <div
           style={{
@@ -163,7 +185,7 @@ export default function StudentCheckIn({ onGoHome }) {
             borderBottom: '1px solid var(--border)',
           }}
         >
-          <BrandLogo size={28} />
+          <BrandLogo size={28} animated />
           <button
             type="button"
             onClick={onGoHome}
@@ -180,110 +202,189 @@ export default function StudentCheckIn({ onGoHome }) {
           </button>
         </div>
 
-        {/* Receipt View */}
-        {receipt ? (
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-              <div
+        <AnimatePresence mode="wait" initial={false}>
+          {/* Receipt View */}
+          {viewKey === 'receipt' ? (
+            <motion.div
+              key="receipt"
+              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={SPRING_SMOOTH}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+                <motion.div
+                  initial={prefersReduced ? false : { scale: 0.5, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={SPRING_MICRO}
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: '50%',
+                    background: 'var(--ok-soft)',
+                    color: 'var(--ok)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <AnimatedCheckmark size={17} strokeWidth={2.6} />
+                </motion.div>
+                <h2 style={{ fontSize: '1.1rem', fontWeight: 700 }}>
+                  {receipt.alreadyCheckedIn ? 'Already Recorded' : 'Attendance Recorded'}
+                </h2>
+              </div>
+              <p style={{ fontSize: '0.85rem', color: 'var(--ink-muted)' }}>{receipt.message}</p>
+
+              <StaggerGroup className="receipt-table">
+                <StaggerItem className="receipt-row">
+                  <span style={{ color: 'var(--ink-muted)' }}>Course</span>
+                  <span style={{ fontWeight: 600, textAlign: 'right' }}>
+                    <span className="mono">{receipt.classInfo?.code}</span> — {receipt.classInfo?.name}
+                  </span>
+                </StaggerItem>
+                {receipt.record?.studentName && (
+                  <StaggerItem className="receipt-row">
+                    <span style={{ color: 'var(--ink-muted)' }}>Student Name</span>
+                    <span style={{ fontWeight: 600 }}>{receipt.record.studentName}</span>
+                  </StaggerItem>
+                )}
+                <StaggerItem className="receipt-row">
+                  <span style={{ color: 'var(--ink-muted)' }}>Student ID</span>
+                  <span className="mono" style={{ fontWeight: 600 }}>
+                    {receipt.record?.studentId}
+                  </span>
+                </StaggerItem>
+                {receipt.record?.status && (
+                  <StaggerItem className="receipt-row">
+                    <span style={{ color: 'var(--ink-muted)' }}>Status</span>
+                    <span className={receipt.record.status === 'late' ? 'badge-late' : 'badge-present'}>
+                      {receipt.record.status === 'late' ? 'Late' : 'Present'}
+                    </span>
+                  </StaggerItem>
+                )}
+                {receipt.record?.checkedInAt && (
+                  <StaggerItem className="receipt-row">
+                    <span style={{ color: 'var(--ink-muted)' }}>Recorded At</span>
+                    <span className="mono">{new Date(receipt.record.checkedInAt).toLocaleTimeString()}</span>
+                  </StaggerItem>
+                )}
+              </StaggerGroup>
+
+              <p style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
+                You may close this tab now.
+              </p>
+            </motion.div>
+          ) : viewKey === 'verifying' ? (
+            <motion.div
+              key="verifying"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16, ease: EASE_OUT }}
+              style={{
+                padding: '30px 0',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 12,
+                color: 'var(--ink-muted)',
+                fontSize: '0.88rem',
+              }}
+            >
+              <motion.div
                 style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: '50%',
-                  background: 'var(--ok-soft)',
-                  color: 'var(--ok)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  border: '2px solid var(--accent)',
+                  background: 'var(--accent-soft)',
                 }}
-              >
-                <Check size={16} strokeWidth={2.5} />
+                animate={prefersReduced ? undefined : { scale: [0.92, 1.06, 0.92], opacity: [0.65, 1, 0.65] }}
+                transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+                aria-hidden="true"
+              />
+              <span>Verifying QR code...</span>
+            </motion.div>
+          ) : viewKey === 'blocked' ? (
+            <motion.div
+              key="blocked"
+              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -6 }}
+              animate={prefersReduced ? { opacity: 1 } : { opacity: 1, x: [0, -5, 5, -3, 2, 0] }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.36, ease: EASE_OUT }}
+            >
+              <div className="alert alert-error" style={{ marginBottom: 14 }}>
+                <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 1 }} />
+                <div>
+                  <div style={{ fontWeight: 600, marginBottom: 2 }}>Scan Required</div>
+                  <div>{blockReason}</div>
+                </div>
               </div>
-              <h2 style={{ fontSize: '1.1rem', fontWeight: 700 }}>
-                {receipt.alreadyCheckedIn ? 'Already Recorded' : 'Attendance Recorded'}
-              </h2>
-            </div>
-            <p style={{ fontSize: '0.85rem', color: 'var(--ink-muted)' }}>{receipt.message}</p>
-
-            <div className="receipt-table">
-              <div className="receipt-row">
-                <span style={{ color: 'var(--ink-muted)' }}>Course</span>
-                <span style={{ fontWeight: 600, textAlign: 'right' }}>
-                  <span className="mono">{receipt.classInfo?.code}</span> — {receipt.classInfo?.name}
-                </span>
-              </div>
-              {receipt.record?.studentName && (
-                <div className="receipt-row">
-                  <span style={{ color: 'var(--ink-muted)' }}>Student Name</span>
-                  <span style={{ fontWeight: 600 }}>{receipt.record.studentName}</span>
+              <p style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
+                Attendance codes rotate every few seconds and are locked to the scanning device. Point your phone camera directly at the live QR code displayed by your instructor.
+              </p>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="ready"
+              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: EASE_OUT }}
+            >
+              {sessionInfo && (
+                <div style={{ marginBottom: 18 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <span className="course-code-label mono">{sessionInfo.classCode}</span>
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: '0.76rem',
+                        color: secondsLeft <= 15 ? 'var(--warn)' : 'var(--ink-muted)',
+                        fontWeight: secondsLeft <= 15 ? 600 : 500,
+                      }}
+                    >
+                      {secondsLeft}s remaining
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      height: 3,
+                      borderRadius: 999,
+                      background: 'var(--surface-subtle)',
+                      overflow: 'hidden',
+                      marginBottom: 8,
+                    }}
+                    aria-hidden="true"
+                  >
+                    <motion.div
+                      style={{
+                        height: '100%',
+                        width: '100%',
+                        transformOrigin: 'left',
+                        background: secondsLeft <= 15 ? 'var(--warn)' : 'var(--accent)',
+                        borderRadius: 999,
+                      }}
+                      animate={{ scaleX: countdownRatio }}
+                      transition={{ duration: 0.45, ease: 'linear' }}
+                    />
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: '1.05rem', marginTop: 4 }}>{sessionInfo.className}</div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', marginTop: 2 }}>
+                    {sessionInfo.teacherName}
+                    {sessionInfo.room ? ` · ${sessionInfo.room}` : ''}
+                  </div>
                 </div>
               )}
-              <div className="receipt-row">
-                <span style={{ color: 'var(--ink-muted)' }}>Student ID</span>
-                <span className="mono" style={{ fontWeight: 600 }}>
-                  {receipt.record?.studentId}
-                </span>
-              </div>
-              {receipt.record?.status && (
-                <div className="receipt-row">
-                  <span style={{ color: 'var(--ink-muted)' }}>Status</span>
-                  <span className={receipt.record.status === 'late' ? 'badge-late' : 'badge-present'}>
-                    {receipt.record.status === 'late' ? 'Late' : 'Present'}
-                  </span>
-                </div>
-              )}
-              {receipt.record?.checkedInAt && (
-                <div className="receipt-row">
-                  <span style={{ color: 'var(--ink-muted)' }}>Recorded At</span>
-                  <span className="mono">{new Date(receipt.record.checkedInAt).toLocaleTimeString()}</span>
-                </div>
-              )}
-            </div>
 
-            <p style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-              You may close this tab now.
-            </p>
-          </div>
-        ) : claimState === 'verifying' ? (
-          <div style={{ padding: '28px 0', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '0.88rem' }}>
-            Verifying QR code...
-          </div>
-        ) : claimState === 'blocked' ? (
-          <div>
-            <div className="alert alert-error" style={{ marginBottom: 14 }}>
-              <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 1 }} />
-              <div>
-                <div style={{ fontWeight: 600, marginBottom: 2 }}>Scan Required</div>
-                <div>{blockReason}</div>
-              </div>
-            </div>
-            <p style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
-              Attendance codes rotate every few seconds and are locked to the scanning device. Point your phone camera directly at the live QR code displayed by your instructor.
-            </p>
-          </div>
-        ) : (
-          <>
-            {sessionInfo && (
-              <div style={{ marginBottom: 18 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                  <span className="course-code-label mono">{sessionInfo.classCode}</span>
-                  <span className="mono" style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
-                    {secondsLeft}s remaining
-                  </span>
+              <PresenceCollapse show={Boolean(error)}>
+                <div className="alert alert-error" role="alert">
+                  <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} aria-hidden="true" />
+                  <span>{error}</span>
                 </div>
-                <div style={{ fontWeight: 700, fontSize: '1.05rem', marginTop: 4 }}>{sessionInfo.className}</div>
-                <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', marginTop: 2 }}>
-                  {sessionInfo.teacherName}
-                  {sessionInfo.room ? ` · ${sessionInfo.room}` : ''}
-                </div>
-              </div>
-            )}
-
-            {error && (
-              <div className="alert alert-error" role="alert">
-                <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} aria-hidden="true" />
-                <span>{error}</span>
-              </div>
-            )}
+              </PresenceCollapse>
 
             <form onSubmit={handleSubmit}>
               <div className="form-group">
@@ -357,14 +458,16 @@ export default function StudentCheckIn({ onGoHome }) {
                 </span>
               </label>
 
-              <button
+              <motion.button
                 type="submit"
                 className="btn btn-primary btn-full btn-lg"
                 style={{ marginTop: 10 }}
                 disabled={submitting || !studentConsent}
+                whileTap={prefersReduced || submitting || !studentConsent ? undefined : { scale: 0.98 }}
+                transition={SPRING_MICRO}
               >
                 {submitting ? 'Recording attendance...' : 'Confirm my attendance'}
-              </button>
+              </motion.button>
 
               {hasSavedProfile && (
                 <div style={{ textAlign: 'center', marginTop: 12 }}>
@@ -384,9 +487,10 @@ export default function StudentCheckIn({ onGoHome }) {
                 </div>
               )}
             </form>
-          </>
-        )}
-      </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
 
       <PrivacyPolicyModal open={showPrivacy} onClose={() => setShowPrivacy(false)} />
     </div>

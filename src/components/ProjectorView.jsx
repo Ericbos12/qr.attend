@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import QRCode from 'qrcode';
 import {
   ArrowLeft,
@@ -17,6 +18,13 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { exportSessionPdf } from '../pdfExport';
+import {
+  AnimatedNumber,
+  EASE_OUT,
+  PresenceCollapse,
+  SPRING_MICRO,
+  SPRING_SMOOTH,
+} from '../motion';
 import { useFeedback } from './UiFeedback';
 import BrandLogo from './BrandLogo';
 
@@ -28,6 +36,7 @@ function maskStudentId(id) {
 
 export default function ProjectorView({ sessionId, teacher = null, onBack, onOpenDetail }) {
   const { toast, confirm } = useFeedback();
+  const prefersReduced = useReducedMotion();
   const [session, setSession] = useState(null);
   const [records, setRecords] = useState([]);
   const [qrState, setQrState] = useState(null);
@@ -314,7 +323,12 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
   return (
     <div className="projector-page">
       {/* Clean Top Bar */}
-      <div className="projector-topbar">
+      <motion.div
+        className="projector-topbar"
+        initial={prefersReduced ? false : { opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, ease: EASE_OUT }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <button type="button" className="btn btn-sm proj-btn" onClick={onBack}>
             <ArrowLeft size={14} /> Courses
@@ -377,21 +391,31 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
             </>
           )}
         </div>
-      </div>
+      </motion.div>
 
       {/* Main Projector Body: Pure QR Stage + Live Roll Call */}
       <div className="projector-body">
         <div className="projector-stage">
-          <div style={{ marginBottom: 14 }}>
+          <motion.div
+            style={{ marginBottom: 14 }}
+            initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.26, delay: 0.04, ease: EASE_OUT }}
+          >
             <h1 style={{ fontSize: 'clamp(1.45rem, 2.8vw, 2rem)', fontWeight: 600, letterSpacing: '-0.02em', marginBottom: 4 }}>
               Scan to Record Attendance
             </h1>
             <p style={{ color: '#bfdbfe', fontSize: '0.94rem' }}>
               Point your phone camera at the QR code and submit your Student ID and full name.
             </p>
-          </div>
+          </motion.div>
 
-          <div className="qr-frame">
+          <motion.div
+            className="qr-frame"
+            initial={prefersReduced ? false : { opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={SPRING_SMOOTH}
+          >
             {qrDataUrl ? (
               <img
                 src={qrDataUrl}
@@ -411,23 +435,50 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
               </div>
             )}
 
-            {session.status !== 'active' && (
-              <div className="qr-paused-overlay">
-                <div style={{ fontSize: '1.15rem', fontWeight: 600 }}>
-                  {session.status === 'paused' ? 'Attendance Paused' : 'Session Closed'}
-                </div>
-                {session.status === 'paused' && (
-                  <button type="button" className="btn btn-primary btn-sm" onClick={togglePause}>
-                    <Play size={13} /> Resume
-                  </button>
-                )}
-              </div>
-            )}
+            <AnimatePresence>
+              {session.status !== 'active' && (
+                <motion.div
+                  className="qr-paused-overlay"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
+                >
+                  <motion.div
+                    initial={prefersReduced ? false : { scale: 0.94, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={prefersReduced ? { opacity: 0 } : { scale: 0.96, opacity: 0 }}
+                    transition={SPRING_SMOOTH}
+                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}
+                  >
+                    <div style={{ fontSize: '1.15rem', fontWeight: 600 }}>
+                      {session.status === 'paused' ? 'Attendance Paused' : 'Session Closed'}
+                    </div>
+                    {session.status === 'paused' && (
+                      <motion.button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={togglePause}
+                        whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+                        transition={SPRING_MICRO}
+                      >
+                        <Play size={13} /> Resume
+                      </motion.button>
+                    )}
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {session.status === 'active' && (
               <div style={{ width: '100%' }}>
                 <div className="countdown-track">
-                  <div className="countdown-fill" style={{ width: `${progressPct}%` }} />
+                  <motion.div
+                    className="countdown-fill"
+                    style={{ width: '100%', transformOrigin: 'left' }}
+                    animate={{ scaleX: Math.max(0, Math.min(1, progressPct / 100)) }}
+                    transition={{ duration: 0.16, ease: 'linear' }}
+                  />
                 </div>
                 <div
                   style={{
@@ -446,7 +497,7 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
                 </div>
               </div>
             )}
-          </div>
+          </motion.div>
 
           <p style={{ marginTop: 14, fontSize: '0.8rem', color: '#93b4d8', maxWidth: 460 }}>
             Live QR scan only — screenshots and forwarded links expire automatically and cannot be reused.
@@ -475,7 +526,7 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
                 <span>{maskIds ? 'IDs Masked' : 'IDs Visible'}</span>
               </button>
               <span className="mono" style={{ fontSize: '0.95rem', fontWeight: 700, color: '#93c5fd' }}>
-                {records.length}
+                <AnimatedNumber value={records.length} />
               </span>
             </div>
           </div>
@@ -530,7 +581,7 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
             </button>
           </div>
 
-          {showManualAdd && (
+          <PresenceCollapse show={showManualAdd}>
             <form
               onSubmit={handleManualAdd}
               style={{
@@ -563,7 +614,7 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
               </button>
               {manualMsg && <div style={{ fontSize: '0.78rem', color: '#93c5fd' }}>{manualMsg}</div>}
             </form>
-          )}
+          </PresenceCollapse>
 
           <div className="sidebar-list">
             {records.length === 0 ? (
@@ -571,51 +622,58 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
                 Waiting for first scan...
               </div>
             ) : (
-              records.map((rec) => (
-                <div
-                  className={`attendee-row ${rec.id === latestId ? 'attendee-new' : ''}`}
-                  key={rec.id}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontWeight: 500,
-                        fontSize: '0.88rem',
-                        color: '#ffffff',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {rec.studentName}
+              <AnimatePresence initial={false}>
+                {records.map((rec) => (
+                  <motion.div
+                    layout={prefersReduced ? false : 'position'}
+                    className={`attendee-row ${rec.id === latestId ? 'attendee-new' : ''}`}
+                    key={rec.id}
+                    initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 16 }}
+                    transition={SPRING_SMOOTH}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontWeight: 500,
+                          fontSize: '0.88rem',
+                          color: '#ffffff',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {rec.studentName}
+                      </div>
+                      <div className="mono" style={{ fontSize: '0.76rem', color: '#93b4d8', display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span>{maskIds ? maskStudentId(rec.studentId) : rec.studentId}</span>
+                        {rec.status === 'late' && (
+                          <span
+                            style={{
+                              fontSize: '0.66rem',
+                              fontWeight: 700,
+                              padding: '1px 5px',
+                              borderRadius: 4,
+                              background: 'rgba(245, 158, 11, 0.2)',
+                              color: '#fbbf24',
+                            }}
+                          >
+                            LATE
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="mono" style={{ fontSize: '0.76rem', color: '#93b4d8', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span>{maskIds ? maskStudentId(rec.studentId) : rec.studentId}</span>
-                      {rec.status === 'late' && (
-                        <span
-                          style={{
-                            fontSize: '0.66rem',
-                            fontWeight: 700,
-                            padding: '1px 5px',
-                            borderRadius: 4,
-                            background: 'rgba(245, 158, 11, 0.2)',
-                            color: '#fbbf24',
-                          }}
-                        >
-                          LATE
-                        </span>
-                      )}
+                    <div className="mono" style={{ fontSize: '0.74rem', color: '#88a8cc', flexShrink: 0 }}>
+                      {new Date(rec.checkedInAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })}
                     </div>
-                  </div>
-                  <div className="mono" style={{ fontSize: '0.74rem', color: '#88a8cc', flexShrink: 0 }}>
-                    {new Date(rec.checkedInAt).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      second: '2-digit',
-                    })}
-                  </div>
-                </div>
-              ))
+                  </motion.div>
+                ))}
+              </AnimatePresence>
             )}
           </div>
         </aside>

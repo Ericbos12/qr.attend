@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { MotionConfig, motion } from 'motion/react';
 import { Analytics } from '@vercel/analytics/react';
+import { EASE_OUT } from './motion';
+import BrandLogo from './components/BrandLogo';
 import {
   api,
   clearLegacyAuthToken,
@@ -240,8 +243,30 @@ function AppContent() {
 
   if (checkingAuth) {
     return (
-      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--ink-muted)' }}>
-        Loading AttendQR...
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          background: 'var(--bg)',
+          color: 'var(--ink-muted)',
+        }}
+      >
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.25, ease: EASE_OUT }}
+          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}
+        >
+          <BrandLogo size={36} animated />
+          <motion.span
+            style={{ fontSize: '0.84rem', color: 'var(--ink-muted)', fontWeight: 500 }}
+            animate={{ opacity: [0.55, 1, 0.55] }}
+            transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            Loading AttendQR...
+          </motion.span>
+        </motion.div>
       </div>
     );
   }
@@ -396,20 +421,22 @@ function AppContent() {
 
 export default function App() {
   return (
-    <FeedbackProvider>
-      <AppContent />
-      <Analytics
-        beforeSend={(event) => {
-          try {
-            const u = new URL(event.url);
-            u.search = '';
-            u.hash = '';
-            return { ...event, url: u.toString() };
-          } catch {
-            return event;
-          }
-        }}
-      />
-    </FeedbackProvider>
+    <MotionConfig reducedMotion="user" transition={{ ease: EASE_OUT, duration: 0.24 }}>
+      <FeedbackProvider>
+        <AppContent />
+        <Analytics
+          beforeSend={(event) => {
+            try {
+              const u = new URL(event.url);
+              u.search = '';
+              u.hash = '';
+              return { ...event, url: u.toString() };
+            } catch {
+              return event;
+            }
+          }}
+        />
+      </FeedbackProvider>
+    </MotionConfig>
   );
 }

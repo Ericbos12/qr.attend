@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
   Check,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { evaluatePassword } from '../passwordPolicy';
+import { EASE_OUT, PresenceCollapse, SPRING_MICRO, SPRING_SNAPPY } from '../motion';
 import BrandLogo from './BrandLogo';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
 import TermsModal from './TermsModal';
@@ -817,21 +819,40 @@ export default function LoginView({
       : '#dc2626';
 
   const badgeIcons = [QrCode, ShieldCheck, MapPin, Download];
+  const prefersReduced = useReducedMotion();
 
   return (
     <div className={`auth-wati-page ${showSplitLanding ? 'is-signup' : 'is-centered'}`}>
       {/* Cinematic Animated Logo Reveal Intro Curtain (plays once per browser session) */}
-      {introState !== 'done' && (
-        <div
-          className={`logo-intro-curtain ${introState === 'exiting' ? 'is-exiting' : ''}`}
-          aria-hidden="true"
-        >
-          <div className="logo-intro-center">
-            <BrandLogo size={54} animated />
-            <div className="logo-intro-tagline">Verified classroom attendance</div>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {introState !== 'done' && (
+          <motion.div
+            className="logo-intro-curtain"
+            aria-hidden="true"
+            initial={{ opacity: 1, scale: 1 }}
+            animate={
+              introState === 'exiting'
+                ? { opacity: 0, scale: prefersReduced ? 1 : 1.05 }
+                : { opacity: 1, scale: 1 }
+            }
+            exit={{ opacity: 0, scale: prefersReduced ? 1 : 1.05 }}
+            transition={{ duration: 0.36, ease: EASE_OUT }}
+            style={{ pointerEvents: introState === 'exiting' ? 'none' : 'auto' }}
+          >
+            <div className="logo-intro-center">
+              <BrandLogo size={54} animated />
+              <motion.div
+                className="logo-intro-tagline"
+                initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.36, delay: 0.24, ease: EASE_OUT }}
+              >
+                Verified classroom attendance
+              </motion.div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Clean top bar with AttendQR logo & Language selector pill */}
       <header className="auth-wati-topbar minimal-reveal" style={{ '--reveal-delay': '40ms' }}>
@@ -859,32 +880,49 @@ export default function LoginView({
               <Globe size={14} strokeWidth={1.9} aria-hidden="true" />
               <span className="auth-lang-code">{activeLang.badge}</span>
               <span>{activeLang.label}</span>
-              <ChevronDown size={14} strokeWidth={1.9} aria-hidden="true" />
+              <motion.span
+                style={{ display: 'inline-flex' }}
+                animate={{ rotate: langMenuOpen ? 180 : 0 }}
+                transition={SPRING_MICRO}
+              >
+                <ChevronDown size={14} strokeWidth={1.9} aria-hidden="true" />
+              </motion.span>
             </button>
 
-            {langMenuOpen && (
-              <div className="auth-lang-menu" role="listbox" aria-label="Language options">
-                {LANGUAGES.map((item) => (
-                  <button
-                    key={item.code}
-                    type="button"
-                    role="option"
-                    aria-selected={item.code === lang}
-                    className={`auth-lang-option ${item.code === lang ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setLang(item.code);
-                      setLangMenuOpen(false);
-                    }}
-                  >
-                    <span className="auth-lang-option-left">
-                      <span className="auth-lang-code">{item.badge}</span>
-                      <span>{item.label}</span>
-                    </span>
-                    {item.code === lang && <Check size={14} strokeWidth={2.2} aria-hidden="true" />}
-                  </button>
-                ))}
-              </div>
-            )}
+            <AnimatePresence>
+              {langMenuOpen && (
+                <motion.div
+                  className="auth-lang-menu"
+                  role="listbox"
+                  aria-label="Language options"
+                  style={{ transformOrigin: 'top right' }}
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: -6 }}
+                  animate={prefersReduced ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: -4 }}
+                  transition={SPRING_SNAPPY}
+                >
+                  {LANGUAGES.map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      role="option"
+                      aria-selected={item.code === lang}
+                      className={`auth-lang-option ${item.code === lang ? 'is-active' : ''}`}
+                      onClick={() => {
+                        setLang(item.code);
+                        setLangMenuOpen(false);
+                      }}
+                    >
+                      <span className="auth-lang-option-left">
+                        <span className="auth-lang-code">{item.badge}</span>
+                        <span>{item.label}</span>
+                      </span>
+                      {item.code === lang && <Check size={14} strokeWidth={2.2} aria-hidden="true" />}
+                    </button>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
       </header>
@@ -979,37 +1017,45 @@ export default function LoginView({
               style={{ '--reveal-delay': '180ms' }}
               aria-label={isRegister ? t.signupTitle : t.loginTitle}
             >
-              <div className="auth-card-head">
-                <h2 className="auth-card-title">{isRegister ? t.signupTitle : t.loginTitle}</h2>
-                <p className="auth-card-subtitle">
-                  {isRegister ? t.signupSubtitle : t.loginSubtitle}
-                </p>
-              </div>
-
-              {info && (
-                <div className="alert alert-info auth-wati-alert" role="status" aria-live="polite">
-                  {info}
-                </div>
-              )}
-              {error && (
-                <div className="alert alert-error auth-wati-alert" role="alert">
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
-                    <span>{error}</span>
-                    {isLogin && suggestSignUp && (
-                      <div>
-                        <button
-                          type="button"
-                          className="auth-green-link"
-                          style={{ fontWeight: 700 }}
-                          onClick={handleMoveToSignUpFromMissingAccount}
-                        >
-                          {t.noAccountCta}
-                        </button>
-                      </div>
-                    )}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={mode}
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18, ease: EASE_OUT }}
+                >
+                  <div className="auth-card-head">
+                    <h2 className="auth-card-title">{isRegister ? t.signupTitle : t.loginTitle}</h2>
+                    <p className="auth-card-subtitle">
+                      {isRegister ? t.signupSubtitle : t.loginSubtitle}
+                    </p>
                   </div>
-                </div>
-              )}
+
+                  <PresenceCollapse show={Boolean(info)}>
+                    <div className="alert alert-info auth-wati-alert" role="status" aria-live="polite">
+                      {info}
+                    </div>
+                  </PresenceCollapse>
+                  <PresenceCollapse show={Boolean(error)}>
+                    <div className="alert alert-error auth-wati-alert" role="alert">
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+                        <span>{error}</span>
+                        {isLogin && suggestSignUp && (
+                          <div>
+                            <button
+                              type="button"
+                              className="auth-green-link"
+                              style={{ fontWeight: 700 }}
+                              onClick={handleMoveToSignUpFromMissingAccount}
+                            >
+                              {t.noAccountCta}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </PresenceCollapse>
 
               {isRegister ? (
                 <>
@@ -1307,6 +1353,8 @@ export default function LoginView({
                   </p>
                 </>
               )}
+                </motion.div>
+              </AnimatePresence>
             </section>
           </div>
 
@@ -1323,38 +1371,51 @@ export default function LoginView({
         ) : (
           /* VERIFY EMAIL, FORGOT PASSWORD & RESET VIEWS — Clean centered card */
           <div className="auth-single-wrap">
-            <section className="auth-wati-card auth-login-card">
-              <div className="auth-card-head">
-                <h1 className="auth-card-title">
-                  {isVerifySignup
-                    ? t.verifyEmailTitle
-                    : mode === 'forgot'
-                    ? t.forgotTitle
-                    : isVerifyReset
-                    ? t.verifyResetTitle
-                    : t.resetTitle}
-                </h1>
-                <p className="auth-card-subtitle">
-                  {isVerifySignup
-                    ? t.verifyEmailSubtitle(email)
-                    : mode === 'forgot'
-                    ? t.forgotSubtitle
-                    : isVerifyReset
-                    ? t.verifyResetSubtitle
-                    : t.resetSubtitle}
-                </p>
-              </div>
+            <motion.section
+              className="auth-wati-card auth-login-card"
+              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.24, ease: EASE_OUT }}
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={mode}
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18, ease: EASE_OUT }}
+                >
+                  <div className="auth-card-head">
+                    <h1 className="auth-card-title">
+                      {isVerifySignup
+                        ? t.verifyEmailTitle
+                        : mode === 'forgot'
+                        ? t.forgotTitle
+                        : isVerifyReset
+                        ? t.verifyResetTitle
+                        : t.resetTitle}
+                    </h1>
+                    <p className="auth-card-subtitle">
+                      {isVerifySignup
+                        ? t.verifyEmailSubtitle(email)
+                        : mode === 'forgot'
+                        ? t.forgotSubtitle
+                        : isVerifyReset
+                        ? t.verifyResetSubtitle
+                        : t.resetSubtitle}
+                    </p>
+                  </div>
 
-              {info && (
-                <div className="alert alert-info auth-wati-alert" role="status" aria-live="polite">
-                  {info}
-                </div>
-              )}
-              {error && (
-                <div className="alert alert-error auth-wati-alert" role="alert">
-                  {error}
-                </div>
-              )}
+                  <PresenceCollapse show={Boolean(info)}>
+                    <div className="alert alert-info auth-wati-alert" role="status" aria-live="polite">
+                      {info}
+                    </div>
+                  </PresenceCollapse>
+                  <PresenceCollapse show={Boolean(error)}>
+                    <div className="alert alert-error auth-wati-alert" role="alert">
+                      {error}
+                    </div>
+                  </PresenceCollapse>
 
               {isVerifySignup ? (
                 <div className="otp-step-wrap">
@@ -1648,7 +1709,9 @@ export default function LoginView({
                   </div>
                 </form>
               )}
-            </section>
+                </motion.div>
+              </AnimatePresence>
+            </motion.section>
 
             <footer className="auth-wati-footer">
               <a href="/privacy" className="auth-footer-link">

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Activity,
   RefreshCw,
@@ -15,6 +16,14 @@ import {
   Gift,
 } from 'lucide-react';
 import { api } from '../api';
+import {
+  AnimatedNumber,
+  EASE_OUT,
+  PresenceCollapse,
+  SPRING_SNAPPY,
+  StaggerGroup,
+  StaggerItem,
+} from '../motion';
 import { useFeedback } from './UiFeedback';
 
 function formatRelativeTime(iso) {
@@ -49,6 +58,7 @@ function formatDateShort(iso) {
 
 export default function OwnerDashboard({ teacher }) {
   const { toast } = useFeedback();
+  const prefersReduced = useReducedMotion();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -191,31 +201,47 @@ export default function OwnerDashboard({ teacher }) {
             </div>
           </div>
 
-          {gateInfo && (
+          <PresenceCollapse show={Boolean(gateInfo)}>
             <div className="alert alert-info" role="status" aria-live="polite">
               {gateInfo}
             </div>
-          )}
-          {gateError && (
+          </PresenceCollapse>
+          <PresenceCollapse show={Boolean(gateError)}>
             <div className="alert alert-error" role="alert">
               {gateError}
             </div>
-          )}
+          </PresenceCollapse>
 
-          {!codeSent ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleRequestCode}
-                disabled={sendingCode}
+          <AnimatePresence mode="wait" initial={false}>
+            {!codeSent ? (
+              <motion.div
+                key="request-code"
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: EASE_OUT }}
+                style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
               >
-                <Mail size={15} strokeWidth={1.85} aria-hidden="true" />
-                <span>{sendingCode ? 'Sending 6-digit code...' : 'Send 6-digit security code'}</span>
-              </button>
-            </div>
-          ) : (
-            <form onSubmit={handleVerifyCode} style={{ maxWidth: 360 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleRequestCode}
+                  disabled={sendingCode}
+                >
+                  <Mail size={15} strokeWidth={1.85} aria-hidden="true" />
+                  <span>{sendingCode ? 'Sending 6-digit code...' : 'Send 6-digit security code'}</span>
+                </button>
+              </motion.div>
+            ) : (
+              <motion.form
+                key="verify-code"
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.2, ease: EASE_OUT }}
+                onSubmit={handleVerifyCode}
+                style={{ maxWidth: 360 }}
+              >
               <div className="form-group">
                 <label htmlFor="owner-otp-input" className="form-label">
                   Enter 6-digit code from {teacher?.email}
@@ -262,8 +288,9 @@ export default function OwnerDashboard({ teacher }) {
                   {sendingCode ? 'Resending...' : 'Resend code'}
                 </button>
               </div>
-            </form>
-          )}
+              </motion.form>
+            )}
+          </AnimatePresence>
         </section>
       </div>
     );
@@ -339,34 +366,40 @@ export default function OwnerDashboard({ teacher }) {
       )}
 
       {/* Primary KPI Strip */}
-      <section className="metrics-strip" aria-label="Platform activity summary">
-        <div className="metric-item">
+      <StaggerGroup as="section" className="metrics-strip" aria-label="Platform activity summary">
+        <StaggerItem className="metric-item">
           <div className="metric-num tnum owner-online-num">
             <span className={`status-dot ${summary.onlineNow > 0 ? 'live' : ''}`} />
-            <span>{loading ? '—' : summary.onlineNow}</span>
+            <span>{loading ? '—' : <AnimatedNumber value={summary.onlineNow} />}</span>
           </div>
           <div className="metric-label">Online now (5 min)</div>
-        </div>
+        </StaggerItem>
 
-        <div className="metric-item">
-          <div className="metric-num tnum">{loading ? '—' : summary.activeToday}</div>
+        <StaggerItem className="metric-item">
+          <div className="metric-num tnum">
+            {loading ? '—' : <AnimatedNumber value={summary.activeToday} />}
+          </div>
           <div className="metric-label">Active today (24h)</div>
-        </div>
+        </StaggerItem>
 
-        <div className="metric-item">
-          <div className="metric-num tnum">{loading ? '—' : summary.activeWeek}</div>
+        <StaggerItem className="metric-item">
+          <div className="metric-num tnum">
+            {loading ? '—' : <AnimatedNumber value={summary.activeWeek} />}
+          </div>
           <div className="metric-label">
             Active this week ({summary.totalUsers} total)
           </div>
-        </div>
+        </StaggerItem>
 
-        <div className="metric-item">
-          <div className="metric-num tnum">{loading ? '—' : summary.liveSessionsCount}</div>
+        <StaggerItem className="metric-item">
+          <div className="metric-num tnum">
+            {loading ? '—' : <AnimatedNumber value={summary.liveSessionsCount} />}
+          </div>
           <div className="metric-label">
             Live QR sessions · {summary.checkInsToday} scans today
           </div>
-        </div>
-      </section>
+        </StaggerItem>
+      </StaggerGroup>
 
       {/* Secondary Quick Totals Row */}
       <section className="owner-submetrics">
@@ -488,10 +521,18 @@ export default function OwnerDashboard({ teacher }) {
                   type="button"
                   role="tab"
                   aria-selected={filter === tab.id}
-                  className={`owner-filter-tab ${filter === tab.id ? 'active' : ''}`}
+                  className={`owner-filter-tab motion-seg-btn ${filter === tab.id ? 'active' : ''}`}
                   onClick={() => setFilter(tab.id)}
                 >
-                  {tab.label}
+                  {filter === tab.id && (
+                    <motion.span
+                      layoutId="owner-filter-pill"
+                      className="motion-seg-pill"
+                      transition={SPRING_SNAPPY}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="motion-seg-label">{tab.label}</span>
                 </button>
               ))}
             </div>

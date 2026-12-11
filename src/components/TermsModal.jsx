@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import React from 'react';
+import { motion } from 'motion/react';
 import { X, FileText, ArrowLeft } from 'lucide-react';
+import { EASE_OUT, MotionModal } from '../motion';
 import BrandLogo from './BrandLogo';
 
 function TermsBody() {
@@ -131,8 +132,11 @@ export function TermsPage({ onGoHome }) {
         padding: '32px 16px 56px',
       }}
     >
-      <div
+      <motion.div
         className="panel"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, ease: EASE_OUT }}
         style={{
           maxWidth: 720,
           margin: '0 auto',
@@ -172,61 +176,45 @@ export function TermsPage({ onGoHome }) {
         </div>
 
         <TermsBody />
-      </div>
+      </motion.div>
     </div>
   );
 }
 
 export default function TermsModal({ open, onClose }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  return createPortal(
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal modal-animate"
-        style={{ maxWidth: 600 }}
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="terms-modal-title"
-      >
-        <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <div className="confirm-icon" aria-hidden="true">
-              <FileText size={16} strokeWidth={1.75} />
-            </div>
-            <h2 id="terms-modal-title" className="modal-title">
-              Terms &amp; Conditions
-            </h2>
+  return (
+    <MotionModal
+      open={open}
+      onClose={onClose}
+      style={{ maxWidth: 600 }}
+      ariaLabelledBy="terms-modal-title"
+    >
+      <div className="modal-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+          <div className="confirm-icon" aria-hidden="true">
+            <FileText size={16} strokeWidth={1.75} />
           </div>
-          <button
-            type="button"
-            className="btn btn-ghost icon-btn"
-            onClick={onClose}
-            aria-label="Close terms and conditions dialog"
-          >
-            <X size={16} strokeWidth={1.75} />
-          </button>
+          <h2 id="terms-modal-title" className="modal-title">
+            Terms &amp; Conditions
+          </h2>
         </div>
-
-        <TermsBody />
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}>
-          <button type="button" className="btn btn-primary" onClick={onClose}>
-            Close terms
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn btn-ghost icon-btn"
+          onClick={onClose}
+          aria-label="Close terms and conditions dialog"
+        >
+          <X size={16} strokeWidth={1.75} />
+        </button>
       </div>
-    </div>,
-    document.body
+
+      <TermsBody />
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}>
+        <button type="button" className="btn btn-primary" onClick={onClose}>
+          Close terms
+        </button>
+      </div>
+    </MotionModal>
   );
 }

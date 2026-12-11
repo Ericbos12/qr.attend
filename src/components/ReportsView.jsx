@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Download, Search, FileSpreadsheet, RotateCcw, Lock, CreditCard, FileDown, Loader2 } from 'lucide-react';
 import { api } from '../api';
 import { exportReportPdf } from '../pdfExport';
+import { AnimatedNumber, EASE_OUT, PresenceCollapse, StaggerGroup, StaggerItem } from '../motion';
 import { useFeedback } from './UiFeedback';
 
 export default function ReportsView({ classes = [], teacher = null, onNavigate }) {
   const { toast } = useFeedback();
+  const prefersReduced = useReducedMotion();
   const hasSemesterAccess =
     !teacher?.billing || teacher.billing.hasSemesterFeatures !== false;
   const [planLocked, setPlanLocked] = useState(!hasSemesterAccess);
@@ -128,7 +131,9 @@ export default function ReportsView({ classes = [], teacher = null, onNavigate }
 
   return (
     <div>
-      {error && <div className="alert alert-error">{error}</div>}
+      <PresenceCollapse show={Boolean(error)}>
+        <div className="alert alert-error">{error}</div>
+      </PresenceCollapse>
 
       <div className="page-header">
         <h1 className="page-title">Attendance reports</h1>
@@ -255,31 +260,35 @@ export default function ReportsView({ classes = [], teacher = null, onNavigate }
       </div>
 
       {/* KPI Strip */}
-      <div className="summary-strip" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-        <div className="summary-cell">
+      <StaggerGroup className="summary-strip" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+        <StaggerItem className="summary-cell">
           <div className="summary-label">Sessions Held</div>
-          <div className="summary-value">{summary.totalSessions}</div>
-        </div>
-        <div className="summary-cell">
+          <div className="summary-value">
+            <AnimatedNumber value={summary.totalSessions} />
+          </div>
+        </StaggerItem>
+        <StaggerItem className="summary-cell">
           <div className="summary-label">Unique Students</div>
-          <div className="summary-value">{summary.uniqueStudents}</div>
-        </div>
-        <div className="summary-cell">
+          <div className="summary-value">
+            <AnimatedNumber value={summary.uniqueStudents} />
+          </div>
+        </StaggerItem>
+        <StaggerItem className="summary-cell">
           <div className="summary-label">On-Time Rate</div>
           <div className="summary-value" style={{ color: 'var(--ok)' }}>
-            {summary.totalCheckIns > 0 ? `${summary.onTimeRate}%` : '—'}
+            {summary.totalCheckIns > 0 ? <AnimatedNumber value={summary.onTimeRate} suffix="%" /> : '—'}
           </div>
-        </div>
-        <div className="summary-cell">
+        </StaggerItem>
+        <StaggerItem className="summary-cell">
           <div className="summary-label">Late Arrivals</div>
           <div
             className="summary-value"
             style={{ color: summary.lateCount > 0 ? 'var(--warn)' : 'var(--ink)' }}
           >
-            {summary.lateCount}
+            <AnimatedNumber value={summary.lateCount} />
           </div>
-        </div>
-      </div>
+        </StaggerItem>
+      </StaggerGroup>
 
       {loading ? (
         <div className="panel" style={{ padding: 20 }}>
@@ -410,7 +419,13 @@ export default function ReportsView({ classes = [], teacher = null, onNavigate }
                           <td style={{ minWidth: 112 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                               <div className="rate-track">
-                                <div className="rate-fill" style={{ width: `${st.attendanceRate}%` }} />
+                                <motion.div
+                                  className="rate-fill"
+                                  style={{ width: '100%', transformOrigin: 'left' }}
+                                  initial={prefersReduced ? false : { scaleX: 0 }}
+                                  animate={{ scaleX: Math.max(0, Math.min(1, (st.attendanceRate || 0) / 100)) }}
+                                  transition={{ duration: 0.48, ease: EASE_OUT }}
+                                />
                               </div>
                               <span className="tnum" style={{ fontSize: '0.82rem', fontWeight: 600 }}>
                                 {st.attendanceRate}%

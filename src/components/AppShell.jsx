@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   LayoutGrid,
   BookOpen,
@@ -24,6 +25,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { evaluatePassword } from '../passwordPolicy';
+import { EASE_OUT, MotionModal, PageTransition, PresenceCollapse, SPRING_MICRO, SPRING_SMOOTH, SPRING_SNAPPY } from '../motion';
 import { useFeedback } from './UiFeedback';
 import BrandLogo from './BrandLogo';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
@@ -66,6 +68,7 @@ export default function AppShell({
   children,
 }) {
   const { toast } = useFeedback();
+  const prefersReduced = useReducedMotion();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
@@ -229,7 +232,7 @@ export default function AppShell({
   const currentLabel = getPageCrumbLabel(path);
   const billing = teacher?.billing || null;
 
-  const sidebarContent = (
+  const renderSidebarContent = (scope) => (
     <div className="sidebar-inner">
       <div>
         <button
@@ -237,7 +240,7 @@ export default function AppShell({
           className="sidebar-brand"
           onClick={() => onNavigate(subscriptionLocked ? '/billing' : '/')}
         >
-          <BrandLogo size={30} animated />
+          <BrandLogo size={30} animated={scope === 'desktop'} />
         </button>
 
         <nav className="sidebar-nav" aria-label="Primary navigation">
@@ -246,48 +249,70 @@ export default function AppShell({
             const isItemLocked = subscriptionLocked && item.workspace;
             const active = item.match(path);
             return (
-              <button
+              <motion.button
                 key={item.path}
                 type="button"
-                className={`sidebar-link ${active ? 'active' : ''} ${isItemLocked ? 'is-locked' : ''}`}
+                className={`sidebar-link motion-sidebar-link ${active ? 'active' : ''} ${isItemLocked ? 'is-locked' : ''}`}
                 onClick={() => onNavigate(isItemLocked ? '/billing' : item.path)}
                 title={isItemLocked ? 'Subscribe to unlock dashboard' : undefined}
+                whileTap={prefersReduced ? undefined : { scale: 0.985 }}
+                transition={SPRING_MICRO}
               >
-                <Icon size={16} strokeWidth={1.75} />
-                <span>{item.label}</span>
+                {active && (
+                  <motion.span
+                    layoutId={`sidebar-active-pill-${scope}`}
+                    className="sidebar-active-pill"
+                    transition={SPRING_SNAPPY}
+                    aria-hidden="true"
+                  />
+                )}
+                <Icon size={16} strokeWidth={1.75} className="sidebar-link-content" />
+                <span className="sidebar-link-content">{item.label}</span>
                 {isItemLocked && (
-                  <Lock size={13} className="sidebar-lock-icon" aria-label="Locked" />
+                  <Lock size={13} className="sidebar-lock-icon sidebar-link-content" aria-label="Locked" />
                 )}
                 {!isItemLocked && item.path === '/sessions' && liveSessions.length > 0 && (
-                  <span className="sidebar-live-dot" aria-label={`${liveSessions.length} active`} />
+                  <span className="sidebar-live-dot sidebar-link-content" aria-label={`${liveSessions.length} active`} />
                 )}
                 {item.path === '/billing' && billing?.status === 'expired' && (
-                  <span className="sidebar-billing-pill is-expired">Action</span>
+                  <span className="sidebar-billing-pill is-expired sidebar-link-content">Action</span>
                 )}
                 {item.path === '/billing' && billing?.status === 'trialing' && (
-                  <span className="sidebar-billing-pill is-trial tnum">{billing.daysRemaining}d</span>
+                  <span className="sidebar-billing-pill is-trial tnum sidebar-link-content">{billing.daysRemaining}d</span>
                 )}
-              </button>
+              </motion.button>
             );
           })}
           {teacher?.isOwner && (
-            <button
+            <motion.button
               type="button"
-              className={`sidebar-link sidebar-owner-link ${path === '/admin' ? 'active' : ''}`}
+              className={`sidebar-link motion-sidebar-link sidebar-owner-link ${path === '/admin' ? 'active' : ''}`}
               onClick={() => onNavigate('/admin')}
+              whileTap={prefersReduced ? undefined : { scale: 0.985 }}
+              transition={SPRING_MICRO}
             >
-              <Activity size={16} strokeWidth={1.75} />
-              <span>Active users</span>
-              <span className="sidebar-owner-tag">Owner</span>
-            </button>
+              {path === '/admin' && (
+                <motion.span
+                  layoutId={`sidebar-active-pill-${scope}`}
+                  className="sidebar-active-pill"
+                  transition={SPRING_SNAPPY}
+                  aria-hidden="true"
+                />
+              )}
+              <Activity size={16} strokeWidth={1.75} className="sidebar-link-content" />
+              <span className="sidebar-link-content">Active users</span>
+              <span className="sidebar-owner-tag sidebar-link-content">Owner</span>
+            </motion.button>
           )}
         </nav>
       </div>
 
       <div className="sidebar-footer">
-        <button
+        <motion.button
           type="button"
           className="sidebar-support-btn"
+          whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+          transition={SPRING_MICRO}
           onClick={() => {
             setMobileOpen(false);
             setReportError('');
@@ -296,7 +321,7 @@ export default function AppShell({
         >
           <LifeBuoy size={15} strokeWidth={1.75} />
           <span>Report a problem</span>
-        </button>
+        </motion.button>
         <div className="sidebar-account-row">
           <div className="sidebar-account-avatar">{avatarInitial}</div>
           <div className="sidebar-account-info">
@@ -314,25 +339,41 @@ export default function AppShell({
         Skip to main content
       </a>
 
-      {/* Desktop Dark Navy Sidebar */}
-      <aside className="workspace-sidebar no-print">{sidebarContent}</aside>
+      {/* Desktop Sidebar */}
+      <aside className="workspace-sidebar no-print">{renderSidebarContent('desktop')}</aside>
 
       {/* Mobile Drawer Sidebar */}
-      {mobileOpen && (
-        <div className="sidebar-mobile-backdrop no-print" onClick={() => setMobileOpen(false)}>
-          <aside className="workspace-sidebar mobile-drawer-sidebar" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="sidebar-mobile-close"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Close navigation"
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div
+            className="sidebar-mobile-backdrop no-print"
+            onClick={() => setMobileOpen(false)}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+          >
+            <motion.aside
+              className="workspace-sidebar mobile-drawer-sidebar"
+              onClick={(e) => e.stopPropagation()}
+              initial={prefersReduced ? { opacity: 0 } : { x: '-100%' }}
+              animate={prefersReduced ? { opacity: 1 } : { x: 0 }}
+              exit={prefersReduced ? { opacity: 0 } : { x: '-100%' }}
+              transition={SPRING_SMOOTH}
             >
-              <X size={18} />
-            </button>
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
+              <button
+                type="button"
+                className="sidebar-mobile-close"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close navigation"
+              >
+                <X size={18} />
+              </button>
+              {renderSidebarContent('mobile')}
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Right Main Workspace Column */}
       <div className="workspace-main">
@@ -359,21 +400,32 @@ export default function AppShell({
             </button>
 
             <div className="topbar-crumbs">
-              {breadcrumb ? (
-                <>
-                  <button
-                    type="button"
-                    className="topbar-crumb-muted"
-                    onClick={() => onNavigate(breadcrumb.parentPath || '/sessions')}
-                  >
-                    {breadcrumb.parentLabel}
-                  </button>
-                  <span className="topbar-crumb-slash">/</span>
-                  <span className="topbar-crumb-current">{breadcrumb.current}</span>
-                </>
-              ) : (
-                <span className="topbar-crumb-current">{currentLabel}</span>
-              )}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={breadcrumb ? `${breadcrumb.parentLabel}-${breadcrumb.current}` : currentLabel}
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16, ease: EASE_OUT }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                >
+                  {breadcrumb ? (
+                    <>
+                      <button
+                        type="button"
+                        className="topbar-crumb-muted"
+                        onClick={() => onNavigate(breadcrumb.parentPath || '/sessions')}
+                      >
+                        {breadcrumb.parentLabel}
+                      </button>
+                      <span className="topbar-crumb-slash">/</span>
+                      <span className="topbar-crumb-current">{breadcrumb.current}</span>
+                    </>
+                  ) : (
+                    <span className="topbar-crumb-current">{currentLabel}</span>
+                  )}
+                </motion.div>
+              </AnimatePresence>
             </div>
           </div>
 
@@ -419,18 +471,28 @@ export default function AppShell({
             <span className="topbar-date tnum desktop-only">{formattedDate}</span>
 
             <div className="account-menu-wrap" ref={accountMenuRef}>
-              <button
+              <motion.button
                 type="button"
                 className="topbar-avatar-btn"
                 onClick={() => setAccountOpen((v) => !v)}
+                whileTap={prefersReduced ? undefined : { scale: 0.94 }}
+                transition={SPRING_MICRO}
                 title={teacher?.name || 'Account'}
                 aria-label="Open account menu"
               >
                 {avatarInitial}
-              </button>
+              </motion.button>
 
-              {accountOpen && (
-                <div className="account-dropdown">
+              <AnimatePresence>
+                {accountOpen && (
+                  <motion.div
+                    className="account-dropdown"
+                    style={{ transformOrigin: 'top right' }}
+                    initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: -6 }}
+                    animate={prefersReduced ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: -4 }}
+                    transition={SPRING_SNAPPY}
+                  >
                   <div className="account-dropdown-header">
                     <div className="account-dropdown-name">{teacher?.name}</div>
                     <div className="account-dropdown-email">{teacher?.email}</div>
@@ -509,41 +571,44 @@ export default function AppShell({
                     <LogOut size={15} />
                     <span>Sign out</span>
                   </button>
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         </header>
 
         {/* Main Content Canvas */}
-        <main id="main-content" tabIndex={-1} className="app-content view-fade" key={path}>
-          {children}
+        <main id="main-content" tabIndex={-1} className="app-content">
+          <AnimatePresence mode="wait" initial={false}>
+            <PageTransition key={path}>{children}</PageTransition>
+          </AnimatePresence>
         </main>
       </div>
 
       {/* Change Password Modal */}
-      {showPasswordModal && (
-        <div className="modal-backdrop" onClick={() => setShowPasswordModal(false)}>
-          <div className="modal modal-animate" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">Account Security</h3>
-              <button
-                type="button"
-                className="btn btn-ghost icon-btn"
-                onClick={() => setShowPasswordModal(false)}
-              >
-                <X size={16} />
-              </button>
-            </div>
+      <MotionModal open={showPasswordModal} onClose={() => setShowPasswordModal(false)}>
+        <div className="modal-header">
+          <h3 className="modal-title">Account Security</h3>
+          <button
+            type="button"
+            className="btn btn-ghost icon-btn"
+            onClick={() => setShowPasswordModal(false)}
+          >
+            <X size={16} />
+          </button>
+        </div>
 
-            <div className="alert alert-info" style={{ marginBottom: 16 }}>
-              <div>
-                <strong>{teacher?.name}</strong>
-                <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>{teacher?.email}</div>
-              </div>
-            </div>
+        <div className="alert alert-info" style={{ marginBottom: 16 }}>
+          <div>
+            <strong>{teacher?.name}</strong>
+            <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>{teacher?.email}</div>
+          </div>
+        </div>
 
-            {pwError && <div className="alert alert-error">{pwError}</div>}
+        <PresenceCollapse show={Boolean(pwError)}>
+          <div className="alert alert-error">{pwError}</div>
+        </PresenceCollapse>
 
             {teacher?.hasPassword === false ? (
               <div>
@@ -661,36 +726,38 @@ export default function AppShell({
               </div>
             </form>
             )}
-          </div>
-        </div>
-      )}
+      </MotionModal>
 
       {/* Report a Problem Modal */}
-      {showReportModal && (
-        <div className="modal-backdrop" onClick={() => setShowReportModal(false)}>
-          <div className="modal modal-animate" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                <div className="confirm-icon">
-                  <LifeBuoy size={16} />
-                </div>
-                <h3 className="modal-title">Report a Problem</h3>
-              </div>
-              <button
-                type="button"
-                className="btn btn-ghost icon-btn"
-                onClick={() => setShowReportModal(false)}
-              >
-                <X size={16} />
-              </button>
+      <MotionModal
+        open={showReportModal}
+        onClose={() => setShowReportModal(false)}
+        style={{ maxWidth: 480 }}
+      >
+        <div className="modal-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+            <div className="confirm-icon">
+              <LifeBuoy size={16} />
             </div>
+            <h3 className="modal-title">Report a Problem</h3>
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost icon-btn"
+            onClick={() => setShowReportModal(false)}
+          >
+            <X size={16} />
+          </button>
+        </div>
 
-            <p style={{ fontSize: '0.84rem', color: 'var(--ink-muted)', marginBottom: 16 }}>
-              Tell us what went wrong or share feedback. Our support team will follow up at{' '}
-              <strong style={{ color: 'var(--ink)' }}>{teacher?.email}</strong>.
-            </p>
+        <p style={{ fontSize: '0.84rem', color: 'var(--ink-muted)', marginBottom: 16 }}>
+          Tell us what went wrong or share feedback. Our support team will follow up at{' '}
+          <strong style={{ color: 'var(--ink)' }}>{teacher?.email}</strong>.
+        </p>
 
-            {reportError && <div className="alert alert-error">{reportError}</div>}
+        <PresenceCollapse show={Boolean(reportError)}>
+          <div className="alert alert-error">{reportError}</div>
+        </PresenceCollapse>
 
             <form onSubmit={handleSubmitReport}>
               <div className="form-group">
@@ -751,40 +818,44 @@ export default function AppShell({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionModal>
 
       {/* Delete Account Modal */}
-      {showDeleteModal && (
-        <div className="modal-backdrop" onClick={() => setShowDeleteModal(false)}>
-          <div className="modal modal-animate" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                <div className="confirm-icon danger">
-                  <AlertTriangle size={16} />
-                </div>
-                <h3 className="modal-title">Delete Account</h3>
-              </div>
-              <button
-                type="button"
-                className="btn btn-ghost icon-btn"
-                onClick={() => setShowDeleteModal(false)}
-              >
-                <X size={16} />
-              </button>
+      <MotionModal
+        open={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        style={{ maxWidth: 460 }}
+      >
+        <div className="modal-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+            <div className="confirm-icon danger">
+              <AlertTriangle size={16} />
             </div>
+            <h3 className="modal-title">Delete Account</h3>
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost icon-btn"
+            onClick={() => setShowDeleteModal(false)}
+          >
+            <X size={16} />
+          </button>
+        </div>
 
-            <div className="alert alert-error" style={{ marginBottom: 16 }}>
-              <div>
-                <strong>This action cannot be undone.</strong> Deleting your account (
-                <strong>{teacher?.email}</strong>) will permanently remove all your saved courses,
-                sessions, and student attendance records.
-              </div>
-            </div>
+        <div className="alert alert-error" style={{ marginBottom: 16 }}>
+          <div>
+            <strong>This action cannot be undone.</strong> Deleting your account (
+            <strong>{teacher?.email}</strong>) will permanently remove all your saved courses,
+            sessions, and student attendance records.
+          </div>
+        </div>
 
-            {deleteInfo && <div className="alert alert-info">{deleteInfo}</div>}
-            {deleteError && <div className="alert alert-error">{deleteError}</div>}
+        <PresenceCollapse show={Boolean(deleteInfo)}>
+          <div className="alert alert-info">{deleteInfo}</div>
+        </PresenceCollapse>
+        <PresenceCollapse show={Boolean(deleteError)}>
+          <div className="alert alert-error">{deleteError}</div>
+        </PresenceCollapse>
 
             <form onSubmit={handleDeleteAccount}>
               {teacher?.hasPassword !== false && !deleteUseEmailCode ? (
@@ -903,9 +974,7 @@ export default function AppShell({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionModal>
 
       <PrivacyPolicyModal open={showPrivacyModal} onClose={() => setShowPrivacyModal(false)} />
       <TermsModal open={showTermsModal} onClose={() => setShowTermsModal(false)} />

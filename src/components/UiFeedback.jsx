@@ -1,9 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { CheckCircle2, AlertCircle, Info, X, AlertTriangle } from 'lucide-react';
+import { MotionModal, SPRING_SMOOTH, SPRING_MICRO } from '../motion';
 
 const FeedbackContext = createContext(null);
 
 export function FeedbackProvider({ children }) {
+  const prefersReduced = useReducedMotion();
   const [toasts, setToasts] = useState([]);
   const [confirmState, setConfirmState] = useState(null);
 
@@ -34,54 +37,64 @@ export function FeedbackProvider({ children }) {
     }
   };
 
-  useEffect(() => {
-    if (!confirmState) return;
-    const onKey = (e) => {
-      if (e.key === 'Escape') handleConfirmChoice(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [confirmState]);
-
   return (
     <FeedbackContext.Provider value={{ toast, confirm }}>
       {children}
 
-      {/* Toast Stack */}
+      {/* Animated Toast Stack (spring enter/exit + swipe-to-dismiss) */}
       <div className="toast-stack" aria-live="polite">
-        {toasts.map((t) => (
-          <div key={t.id} className={`toast toast-${t.type}`}>
-            <span className="toast-icon">
-              {t.type === 'success' ? (
-                <CheckCircle2 size={16} />
-              ) : t.type === 'error' ? (
-                <AlertCircle size={16} />
-              ) : (
-                <Info size={16} />
-              )}
-            </span>
-            <span className="toast-msg">{t.message}</span>
-            <button
-              type="button"
-              className="toast-close"
-              onClick={() => dismissToast(t.id)}
-              aria-label="Dismiss notification"
+        <AnimatePresence mode="popLayout" initial={false}>
+          {toasts.map((t) => (
+            <motion.div
+              key={t.id}
+              layout
+              className={`toast toast-${t.type} motion-toast`}
+              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.95 }}
+              animate={prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 28, scale: 0.96 }}
+              transition={SPRING_SMOOTH}
+              drag={prefersReduced ? false : 'x'}
+              dragConstraints={{ left: 0, right: 160 }}
+              dragElastic={{ left: 0.05, right: 0.45 }}
+              onDragEnd={(_, info) => {
+                if (info.offset.x > 72 || info.velocity.x > 300) {
+                  dismissToast(t.id);
+                }
+              }}
             >
-              <X size={14} />
-            </button>
-          </div>
-        ))}
+              <span className="toast-icon">
+                {t.type === 'success' ? (
+                  <CheckCircle2 size={16} />
+                ) : t.type === 'error' ? (
+                  <AlertCircle size={16} />
+                ) : (
+                  <Info size={16} />
+                )}
+              </span>
+              <span className="toast-msg">{t.message}</span>
+              <motion.button
+                type="button"
+                className="toast-close"
+                whileTap={{ scale: 0.88 }}
+                transition={SPRING_MICRO}
+                onClick={() => dismissToast(t.id)}
+                aria-label="Dismiss notification"
+              >
+                <X size={14} />
+              </motion.button>
+            </motion.div>
+          ))}
+        </AnimatePresence>
       </div>
 
-      {/* Custom In-App Confirmation Dialog */}
-      {confirmState && (
-        <div className="modal-backdrop" onClick={() => handleConfirmChoice(false)}>
-          <div
-            className="modal modal-animate"
-            onClick={(e) => e.stopPropagation()}
-            role="alertdialog"
-            aria-modal="true"
-          >
+      {/* Custom In-App Confirmation Dialog with Spring Enter & Exit */}
+      <MotionModal
+        open={Boolean(confirmState)}
+        onClose={() => handleConfirmChoice(false)}
+        role="alertdialog"
+      >
+        {confirmState && (
+          <>
             <div className="modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div className={`confirm-icon ${confirmState.danger ? 'danger' : ''}`}>
@@ -118,9 +131,9 @@ export function FeedbackProvider({ children }) {
                 {confirmState.confirmLabel}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionModal>
     </FeedbackContext.Provider>
   );
 }

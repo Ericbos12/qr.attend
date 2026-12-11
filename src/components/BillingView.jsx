@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Check, LogOut, RefreshCw } from 'lucide-react';
 import { api } from '../api';
+import { EASE_OUT, PresenceCollapse, SPRING_MICRO, StaggerGroup, StaggerItem } from '../motion';
 import { useFeedback } from './UiFeedback';
 import BrandLogo from './BrandLogo';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
@@ -69,6 +71,7 @@ export default function BillingView({
   onLogout,
 }) {
   const { toast } = useFeedback();
+  const prefersReduced = useReducedMotion();
   const [statusData, setStatusData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [verifyingRef, setVerifyingRef] = useState(false);
@@ -252,7 +255,7 @@ export default function BillingView({
           <span className="skeleton" style={{ height: 52, width: '100%' }} />
         </div>
       ) : (
-        <div className="billing-plans-grid">
+        <StaggerGroup className="billing-plans-grid">
           {displayPlans.map((plan) => {
             const isTrialCard = plan.code === 'trial';
             const isSemester = plan.code === 'semester';
@@ -287,9 +290,10 @@ export default function BillingView({
                 : 0;
 
             return (
-              <div
+              <StaggerItem
                 key={plan.code}
                 className={`billing-plan-card ${isSemester ? 'is-popular' : ''}`}
+                hoverLift
               >
                 {isSemester && (
                   <span className="billing-popular-pill">Most popular</span>
@@ -354,14 +358,16 @@ export default function BillingView({
                     </button>
                   ) : isTrialCard ? (
                     onboarding ? (
-                      <button
+                      <motion.button
                         type="button"
                         className="billing-cta-pill is-neutral"
                         disabled={Boolean(checkingOutPlan) || verifyingRef}
                         onClick={handleStartFreeTrial}
+                        whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+                        transition={SPRING_MICRO}
                       >
                         Start free trial
-                      </button>
+                      </motion.button>
                     ) : (
                       <button
                         type="button"
@@ -376,7 +382,7 @@ export default function BillingView({
                       </button>
                     )
                   ) : (
-                    <button
+                    <motion.button
                       type="button"
                       className={`billing-cta-pill ${isSemester ? 'is-primary' : 'is-neutral'}`}
                       disabled={
@@ -386,13 +392,15 @@ export default function BillingView({
                         Boolean(verifyingPaymentRef)
                       }
                       onClick={() => handleCheckout(plan.code)}
+                      whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+                      transition={SPRING_MICRO}
                     >
                       {busy
                         ? 'Opening checkout...'
                         : isCurrentPlan
                         ? `Extend ${plan.name}`
                         : `Get ${plan.name}`}
-                    </button>
+                    </motion.button>
                   )}
 
                   <div className="billing-plan-card-cta-note">
@@ -425,10 +433,10 @@ export default function BillingView({
                     </li>
                   ))}
                 </ul>
-              </div>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerGroup>
       )}
 
       <p className="billing-footnote">
@@ -480,27 +488,32 @@ export default function BillingView({
         </header>
 
         <main className="billing-onboarding-main">
-          <div className="billing-onboarding-head">
+          <motion.div
+            className="billing-onboarding-head"
+            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: EASE_OUT }}
+          >
             <h1 className="billing-onboarding-title">
               {firstName ? `Welcome, ${firstName}. Choose your plan` : 'Choose your plan'}
             </h1>
             <p className="billing-onboarding-sub">
               Start free for 30 days with no payment required, or pick a prepaid pass to get started.
             </p>
-          </div>
+          </motion.div>
 
-          {verifyingRef && (
+          <PresenceCollapse show={verifyingRef}>
             <div className="alert alert-info" role="status" style={{ marginBottom: 18 }}>
               <RefreshCw size={15} className="spin" aria-hidden="true" />
               <span>Confirming your payment...</span>
             </div>
-          )}
+          </PresenceCollapse>
 
-          {error && (
+          <PresenceCollapse show={Boolean(error)}>
             <div className="alert alert-error" role="alert" style={{ marginBottom: 18 }}>
               {error}
             </div>
-          )}
+          </PresenceCollapse>
 
           {plansSection}
         </main>
@@ -522,30 +535,30 @@ export default function BillingView({
         )}
       </div>
 
-      {isExpired && (
+      <PresenceCollapse show={isExpired}>
         <div className="alert alert-error" role="alert" style={{ marginBottom: 16 }}>
           Your access has ended. Choose a plan below to unlock your courses, sessions, and reports.
         </div>
-      )}
+      </PresenceCollapse>
 
-      {verifyingRef && (
+      <PresenceCollapse show={verifyingRef}>
         <div className="alert alert-info" role="status" style={{ marginBottom: 16 }}>
           <RefreshCw size={15} className="spin" aria-hidden="true" />
           <span>Confirming your payment...</span>
         </div>
-      )}
+      </PresenceCollapse>
 
-      {successMsg && (
+      <PresenceCollapse show={Boolean(successMsg)}>
         <div className="alert billing-notice-ok" role="status" style={{ marginBottom: 16 }}>
           {successMsg}
         </div>
-      )}
+      </PresenceCollapse>
 
-      {error && (
+      <PresenceCollapse show={Boolean(error)}>
         <div className="alert alert-error" role="alert" style={{ marginBottom: 16 }}>
           {error}
         </div>
-      )}
+      </PresenceCollapse>
 
       {/* Account Billing Summary (2 columns — no payment gateway shown) */}
       <div className="summary-strip" style={{ gridTemplateColumns: 'repeat(2, 1fr)', marginBottom: 22 }}>
