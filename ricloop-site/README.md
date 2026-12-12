@@ -15,7 +15,7 @@ npx serve .
 3. Add these **Environment Variables** in Vercel (**Project Settings → Environment Variables**) for the private contact form (`/api/contact`):
    - `RESEND_API_KEY` — domain-scoped sending-only Resend API key (`mail.ricloop.site`)
    - `CONTACT_TO_EMAIL` — your private destination inbox (never shown on the site)
-   - `RESEND_FROM_EMAIL` — sender address (default: `Ricloop <noreply@mail.ricloop.site>`)
+   - `RESEND_FROM_EMAIL` — sender address (default: `Ricloop <inquiries@mail.ricloop.site>`)
    - `RESEND_TEMPLATE_ID` — published Resend template ID or alias (default: `ricloop-contact-inquiry`)
 4. Attach your custom domain `ricloop.site` (and `www.ricloop.site`).
 5. In your AttendLoop Vercel project, attach the subdomain `attend.ricloop.site`.
