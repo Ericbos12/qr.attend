@@ -326,7 +326,7 @@ export default function OwnerDashboard({ teacher }) {
               <span className="owner-private-pill">Owner only · 2FA</span>
             </div>
             <p className="owner-subtitle">
-              Real-time instructor activity, live QR sessions, and check-ins across AttendQR.
+              Real-time instructor activity, live QR sessions, and check-ins across AttendLoop.
               Auto-updates every 15 seconds.
             </p>
           </div>

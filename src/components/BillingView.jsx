@@ -46,7 +46,7 @@ function formatPlanName(code) {
 const FREE_TRIAL_CARD = {
   code: 'trial',
   name: 'Free Trial',
-  summary: 'Try AttendQR in your classroom.',
+  summary: 'Try AttendLoop in your classroom.',
   amountGhs: 0,
   periodLabel: '30 days',
   savingsGhs: 0,
@@ -215,7 +215,7 @@ export default function BillingView({
   }
 
   function handleStartFreeTrial() {
-    toast('30-day free trial started. Welcome to AttendQR!', 'success');
+    toast('30-day free trial started. Welcome to AttendLoop!', 'success');
     onSelectPlanComplete?.({ showGuide: false });
   }
 

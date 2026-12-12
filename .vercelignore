@@ -12,3 +12,4 @@ server/data/
 *.key
 coverage/
 .vite/
+ricloop-site/

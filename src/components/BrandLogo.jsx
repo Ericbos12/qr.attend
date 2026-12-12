@@ -109,7 +109,7 @@ export default function BrandLogo({ size = 34, dark = false, showText = true, an
             transition={{ duration: 0.44, delay: 0.16, ease: EASE_OUT }}
           >
             <span style={{ color: dark ? '#ffffff' : 'var(--ink)' }}>attend</span>
-            <span style={{ color: '#10c96f', marginLeft: 3 }}>qr</span>
+            <span style={{ color: '#10c96f', marginLeft: 1 }}>loop</span>
           </motion.span>
         </span>
       )}

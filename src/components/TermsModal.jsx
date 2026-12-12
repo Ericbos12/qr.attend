@@ -7,18 +7,18 @@ import BrandLogo from './BrandLogo';
 function TermsBody() {
   return (
     <div className="privacy-content">
-      <p className="privacy-updated">Effective: December 2026 · Service Operator: AttendQR</p>
+      <p className="privacy-updated">Effective: December 2026 · Service Operator: Ricloop (AttendLoop)</p>
 
       <p>
-        These Terms and Conditions govern your access to and use of the AttendQR Classroom Attendance
-        Platform (&ldquo;AttendQR&rdquo;). By creating an account, purchasing a pass, or using the
+        These Terms and Conditions govern your access to and use of the AttendLoop Classroom Attendance
+        Platform (&ldquo;AttendLoop&rdquo;), operated by Ricloop (ricloop.site). By creating an account, purchasing a pass, or using the
         service, you agree to these terms.
       </p>
 
       <h3>1. Eligibility &amp; Accounts</h3>
       <ul>
         <li>
-          AttendQR instructor accounts are intended for educators, teaching assistants, and academic
+          AttendLoop instructor accounts are intended for educators, teaching assistants, and academic
           administrators managing legitimate classroom attendance.
         </li>
         <li>
@@ -31,7 +31,7 @@ function TermsBody() {
       <ul>
         <li>
           <strong>1-Month Free Trial:</strong> New instructor accounts receive a 30-day free trial with
-          full access to evaluate AttendQR. No payment method is required to start the trial. When the
+          full access to evaluate AttendLoop. No payment method is required to start the trial. When the
           trial ends, dashboard features lock until you purchase a pass, while your saved data remains
           intact.
         </li>
@@ -54,7 +54,7 @@ function TermsBody() {
         <li>
           <strong>Early Renewals &amp; Pricing:</strong> Purchasing a pass while your trial or current
           pass is still active adds the new pass duration onto your existing expiry date. Current plan
-          prices are always shown clearly in Billing prior to checkout. AttendQR may adjust pricing for
+          prices are always shown clearly in Billing prior to checkout. Ricloop may adjust pricing for
           future purchases without affecting already-paid active periods.
         </li>
       </ul>
@@ -71,7 +71,7 @@ function TermsBody() {
       <h3>4. Cancellations &amp; Refund Policy</h3>
       <ul>
         <li>
-          <strong>No automatic rebilling:</strong> Because AttendQR uses prepaid passes rather than
+          <strong>No automatic rebilling:</strong> Because AttendLoop uses prepaid passes rather than
           recurring charges, you do not need to cancel to avoid future charges — simply let your pass
           expire when you no longer need it.
         </li>
@@ -101,7 +101,7 @@ function TermsBody() {
 
       <h3>6. Availability, Data Export &amp; Account Deletion</h3>
       <p>
-        We strive to keep AttendQR reliable and available, but the service is provided &ldquo;as is&rdquo;
+        We strive to keep AttendLoop reliable and available, but the service is provided &ldquo;as is&rdquo;
         without warranty of uninterrupted uptime or exact device GPS accuracy. You may export your
         attendance records as CSV at any time while access is active, and you may permanently delete your
         account and associated data from the Account menu. We may suspend or terminate accounts that
@@ -162,7 +162,7 @@ export function TermsPage({ onGoHome }) {
             className="btn btn-secondary btn-sm"
             onClick={onGoHome}
           >
-            <ArrowLeft size={14} strokeWidth={1.75} /> Back to AttendQR
+            <ArrowLeft size={14} strokeWidth={1.75} /> Back to AttendLoop
           </button>
         </div>
 

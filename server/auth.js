@@ -5,14 +5,14 @@ import crypto from 'node:crypto';
 // 1. AUTHENTICATION CONFIGURATION
 // ============================================================
 
-const AUTH_SECRET = process.env.ATTENDQR_SECRET;
+const AUTH_SECRET = process.env.ATTENDLOOP_SECRET || process.env.ATTENDQR_SECRET;
 
 if (
   typeof AUTH_SECRET !== 'string' ||
   Buffer.byteLength(AUTH_SECRET, 'utf8') < 32
 ) {
   throw new Error(
-    'Security configuration error: ATTENDQR_SECRET must contain at least 32 bytes of securely generated random data.'
+    'Security configuration error: ATTENDLOOP_SECRET (or ATTENDQR_SECRET) must contain at least 32 bytes of securely generated random data.'
   );
 }
 
@@ -31,7 +31,7 @@ const COMMON_PASSWORDS = new Set([
   'iloveyou', 'sunshine', 'princess', 'football', 'baseball', 'dragon', 'monkey',
   'shadow', 'master', 'abc123', 'abc12345', 'abcd1234', 'test1234', 'testing123',
   'changeme', 'changeme1', 'trustno1', 'starwars', 'superman', 'batman',
-  'attendqr', 'attendqr123', 'attendance', 'attendance1', 'classroom', 'university',
+  'attendqr', 'attendqr123', 'attendloop', 'attendloop123', 'ricloop', 'ricloop123', 'attendance', 'attendance1', 'classroom', 'university',
   'college', 'school123', 'teacher', 'teacher123', 'lecturer', 'student123',
   'professor', 'ghana123', 'accra123', 'kumasi123', 'secret123', 'default123',
 ]);

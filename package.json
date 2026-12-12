@@ -1,8 +1,8 @@
 {
-  "name": "qr-attendance",
+  "name": "attendloop",
   "version": "1.0.0",
   "private": true,
-  "description": "AttendQR — Real-time QR Code Classroom Attendance Marker",
+  "description": "AttendLoop by Ricloop — Real-time QR Code Classroom Attendance Platform",
   "type": "module",
   "engines": {
     "node": "22.x"

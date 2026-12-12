@@ -28,14 +28,14 @@ const LANGUAGES = [
 
 const COPY = {
   en: {
-    aboutEyebrow: 'About AttendQR',
-    mobileAboutEyebrow: 'What is AttendQR?',
+    aboutEyebrow: 'About AttendLoop',
+    mobileAboutEyebrow: 'What is AttendLoop?',
     heroTitleLine1: 'Classroom attendance made simple,',
     heroTitleAccent: 'verified in real time',
     heroLead:
-      'AttendQR is a real-time QR code attendance platform built for lecturers, teachers, and tutors to replace paper sign-in sheets with fast, fraud-proof classroom check-ins.',
+      'AttendLoop by Ricloop is a real-time QR code attendance platform built for lecturers, teachers, and tutors to replace paper sign-in sheets with fast, fraud-proof classroom check-ins.',
     mobileAboutText:
-      'AttendQR is a live QR code attendance register for lecturers and teachers. Project a rotating QR code in class—students scan with their phone camera (no app required) and appear on your register instantly.',
+      'AttendLoop is a live QR code attendance register by Ricloop for lecturers and teachers. Project a rotating QR code in class—students scan with their phone camera (no app required) and appear on your register instantly.',
     highlights: [
       {
         bold: 'Take attendance in seconds with rotating QR codes:',
@@ -57,7 +57,7 @@ const COPY = {
     howItWorksBold: 'How it works in 3 simple steps:',
     howItWorksText:
       'Create a course, start a live attendance session, and project the rotating QR code on screen. Students scan with their phone camera and appear on your register instantly—ready to export to CSV.',
-    calloutMeta: 'AttendQR · Built for university lectures, labs, and classrooms',
+    calloutMeta: 'AttendLoop by Ricloop · Built for university lectures, labs, and classrooms',
     trustLabel: '1-month free trial included with every instructor account',
     badges: ['Rotating QR Codes', 'Anti-Proxy Lock', 'Optional GPS Radius', 'CSV Exports'],
     signupTitle: 'Create your account',
@@ -103,7 +103,7 @@ const COPY = {
     verifyResetTitle: 'Enter reset code',
     verifyResetSubtitle: 'Enter the 6-digit code sent to your inbox.',
     resetTitle: 'Set a new password',
-    resetSubtitle: 'Choose a strong new password for your AttendQR account.',
+    resetSubtitle: 'Choose a strong new password for your AttendLoop account.',
     sendResetCode: 'Send reset code',
     sendingResetCode: 'Sending reset code...',
     backToLogin: 'Back to login',
@@ -115,17 +115,17 @@ const COPY = {
     requestNewCode: 'Request new code',
     back: 'Back',
     change: 'Change',
-    copyright: 'AttendQR 2026. All rights reserved.',
+    copyright: 'AttendLoop by Ricloop · 2026. All rights reserved.',
   },
   fr: {
-    aboutEyebrow: 'À propos d’AttendQR',
-    mobileAboutEyebrow: 'Qu’est-ce qu’AttendQR ?',
+    aboutEyebrow: 'À propos d’AttendLoop',
+    mobileAboutEyebrow: 'Qu’est-ce qu’AttendLoop ?',
     heroTitleLine1: 'La présence en classe simplifiée,',
     heroTitleAccent: 'vérifiée en temps réel',
     heroLead:
-      'AttendQR est une plateforme de présence par QR code en temps réel conçue pour les enseignants et formateurs afin de remplacer les feuilles de présence papier.',
+      'AttendLoop par Ricloop est une plateforme de présence par QR code en temps réel conçue pour les enseignants et formateurs afin de remplacer les feuilles de présence papier.',
     mobileAboutText:
-      'AttendQR est un registre de présence en direct par QR code pour les enseignants. Projetez un QR code rotatif en classe : les étudiants scannent sans application et apparaissent aussitôt.',
+      'AttendLoop est un registre de présence en direct par QR code par Ricloop pour les enseignants. Projetez un QR code rotatif en classe : les étudiants scannent sans application et apparaissent aussitôt.',
     highlights: [
       {
         bold: 'Prenez les présences en quelques secondes :',
@@ -147,7 +147,7 @@ const COPY = {
     howItWorksBold: 'Comment ça marche en 3 étapes :',
     howItWorksText:
       'Créez un cours, lancez une session en direct et projetez le QR code rotatif. Les étudiants scannent et s’affichent immédiatement sur votre registre, prêt pour l’export CSV.',
-    calloutMeta: 'AttendQR · Conçu pour les cours universitaires, TD et salles de classe',
+    calloutMeta: 'AttendLoop par Ricloop · Conçu pour les cours universitaires, TD et salles de classe',
     trustLabel: 'Essai gratuit de 30 jours inclus avec chaque compte enseignant',
     badges: ['QR Codes Rotatifs', 'Verrou Anti-Proxy', 'Rayon GPS Optionnel', 'Exports CSV'],
     signupTitle: 'Créer votre compte',
@@ -205,17 +205,17 @@ const COPY = {
     requestNewCode: 'Nouveau code',
     back: 'Retour',
     change: 'Changer',
-    copyright: 'AttendQR 2026. Tous droits réservés.',
+    copyright: 'AttendLoop par Ricloop · 2026. Tous droits réservés.',
   },
   es: {
-    aboutEyebrow: 'Acerca de AttendQR',
-    mobileAboutEyebrow: '¿Qué es AttendQR?',
+    aboutEyebrow: 'Acerca de AttendLoop',
+    mobileAboutEyebrow: '¿Qué es AttendLoop?',
     heroTitleLine1: 'Asistencia en clase simplificada,',
     heroTitleAccent: 'verificada en tiempo real',
     heroLead:
-      'AttendQR es una plataforma de asistencia por código QR en tiempo real creada para docentes y profesores, reemplazando las listas en papel con registros rápidos y seguros.',
+      'AttendLoop de Ricloop es una plataforma de asistencia por código QR en tiempo real creada para docentes y profesores, reemplazando las listas en papel con registros rápidos y seguros.',
     mobileAboutText:
-      'AttendQR es un registro de asistencia por código QR en vivo para profesores. Proyecta un QR rotativo en clase: los estudiantes escanean sin app y aparecen al instante.',
+      'AttendLoop es un registro de asistencia por código QR en vivo de Ricloop para profesores. Proyecta un QR rotativo en clase: los estudiantes escanean sin app y aparecen al instante.',
     highlights: [
       {
         bold: 'Toma asistencia en segundos con QR rotativos:',
@@ -237,7 +237,7 @@ const COPY = {
     howItWorksBold: 'Cómo funciona en 3 pasos:',
     howItWorksText:
       'Crea un curso, inicia una sesión en vivo y proyecta el QR rotativo. Los estudiantes escanean y aparecen de inmediato en tu lista, lista para exportar a CSV.',
-    calloutMeta: 'AttendQR · Diseñado para clases universitarias, laboratorios y aulas',
+    calloutMeta: 'AttendLoop de Ricloop · Diseñado para clases universitarias, laboratorios y aulas',
     trustLabel: 'Prueba gratuita de 30 días incluida en cada cuenta de instructor',
     badges: ['Códigos QR Rotativos', 'Bloqueo Anti-Proxy', 'Radio GPS Opcional', 'Exportación CSV'],
     signupTitle: 'Crea tu cuenta',
@@ -283,7 +283,7 @@ const COPY = {
     verifyResetTitle: 'Ingresa el código',
     verifyResetSubtitle: 'Escribe el código de 6 dígitos enviado a tu correo.',
     resetTitle: 'Crea una nueva contraseña',
-    resetSubtitle: 'Elige una contraseña segura para tu cuenta de AttendQR.',
+    resetSubtitle: 'Elige una contraseña segura para tu cuenta de AttendLoop.',
     sendResetCode: 'Enviar código',
     sendingResetCode: 'Enviando código...',
     backToLogin: 'Volver a iniciar sesión',
@@ -295,7 +295,7 @@ const COPY = {
     requestNewCode: 'Solicitar nuevo código',
     back: 'Atrás',
     change: 'Cambiar',
-    copyright: 'AttendQR 2026. Todos los derechos reservados.',
+    copyright: 'AttendLoop de Ricloop · 2026. Todos los derechos reservados.',
   },
 };
 
@@ -1365,7 +1365,25 @@ export default function LoginView({
             <a href="/terms" className="auth-footer-link">
               {t.termsOfService}
             </a>
-            <span className="auth-footer-copy">{t.copyright}</span>
+            <span className="auth-footer-copy" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <a
+                href="https://ricloop.site"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="auth-footer-link"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                aria-label="Ricloop"
+              >
+                <img
+                  src="/ricloop-logo.png"
+                  alt="Ricloop"
+                  width={16}
+                  height={16}
+                  style={{ display: 'block', objectFit: 'contain' }}
+                />
+                <span>{t.copyright}</span>
+              </a>
+            </span>
           </footer>
           </div>
         ) : (
@@ -1720,7 +1738,25 @@ export default function LoginView({
               <a href="/terms" className="auth-footer-link">
                 {t.termsOfService}
               </a>
-              <span className="auth-footer-copy">{t.copyright}</span>
+              <span className="auth-footer-copy" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <a
+                href="https://ricloop.site"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="auth-footer-link"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                aria-label="Ricloop"
+              >
+                <img
+                  src="/ricloop-logo.png"
+                  alt="Ricloop"
+                  width={16}
+                  height={16}
+                  style={{ display: 'block', objectFit: 'contain' }}
+                />
+                <span>{t.copyright}</span>
+              </a>
+            </span>
             </footer>
           </div>
         )}

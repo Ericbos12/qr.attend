@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#050811" />
+    <title>Ricloop — Focused Software Built to Close the Loop</title>
+    <meta
+      name="description"
+      content="Ricloop is a software company building fast, zero-friction web products for institutions and teams. Explore AttendLoop, our flagship real-time QR attendance platform."
+    />
+    <meta property="og:title" content="Ricloop — Software Built to Close the Loop" />
+    <meta
+      property="og:description"
+      content="Home of AttendLoop and focused real-time web tools engineered for speed and clarity."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ricloop.site" />
+    <meta property="og:image" content="https://ricloop.site/ricloop-logo.png" />
+    <link rel="icon" type="image/png" href="/ricloop-logo-dark.png" />
+    <link rel="apple-touch-icon" href="/ricloop-logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="bg-canvas" aria-hidden="true">
+      <div class="bg-grid"></div>
+      <div class="bg-orb bg-orb--blue"></div>
+      <div class="bg-orb bg-orb--emerald"></div>
+    </div>
+
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a href="#top" class="brand-link" aria-label="Ricloop Home">
+          <img src="/ricloop-logo-dark.png" alt="Ricloop logo" class="brand-mark" width="38" height="38" />
+          <span class="brand-text">ric<span>loop</span></span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#attendloop">AttendLoop</a>
+          <a href="#products">Products</a>
+          <a href="#principles">Philosophy</a>
+          <a href="#contact">Contact</a>
+        </nav>
+
+        <div class="nav-actions">
+          <a href="#contact" class="btn btn--secondary btn--sm">Get in touch</a>
+          <a href="https://attend.ricloop.site" class="btn btn--primary btn--sm" target="_blank" rel="noopener noreferrer">
+            Launch AttendLoop
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7" />
+              <path d="M7 7h10v10" />
+            </svg>
+          </a>
+          <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Toggle menu" aria-expanded="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="mobile-drawer" class="mobile-drawer">
+        <nav aria-label="Mobile navigation">
+          <a href="#attendloop">AttendLoop</a>
+          <a href="#products">Products</a>
+          <a href="#principles">Philosophy</a>
+          <a href="#contact">Contact</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <div class="eyebrow">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <span>Flagship Product · AttendLoop is Live</span>
+            </div>
+            <h1>
+              Software that <span class="text-gradient">closes the loop.</span>
+            </h1>
+            <p class="hero-lead">
+              Ricloop builds fast, focused web software that replaces slow manual workflows with real-time precision — starting with <strong>AttendLoop</strong> for modern classrooms and institutions.
+            </p>
+            <div class="hero-cta">
+              <a href="https://attend.ricloop.site" class="btn btn--primary btn--lg" target="_blank" rel="noopener noreferrer">
+                Open AttendLoop
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" />
+                </svg>
+              </a>
+              <a href="#products" class="btn btn--secondary btn--lg">Explore the Suite</a>
+            </div>
+            <div class="hero-metrics">
+              <div class="metric-item">
+                <strong>&lt; 5 sec</strong>
+                <span>Student QR check-in</span>
+              </div>
+              <div class="metric-item">
+                <strong>Zero apps</strong>
+                <span>Works in any phone browser</span>
+              </div>
+              <div class="metric-item">
+                <strong>ricloop.site</strong>
+                <span>Independent product studio</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive AttendLoop Preview -->
+          <div class="live-stage" aria-label="AttendLoop live classroom attendance preview">
+            <div class="live-stage-inner">
+              <div class="stage-topbar">
+                <div class="stage-product">
+                  <strong style="font-size: 0.96rem; letter-spacing: -0.02em;">AttendLoop</strong>
+                  <span class="mono" style="font-size: 0.75rem; color: var(--ink-muted);">attend.ricloop.site</span>
+                </div>
+                <span class="stage-badge">
+                  <span class="pulse-dot" style="width: 6px; height: 6px;"></span>
+                  Live Session
+                </span>
+              </div>
+
+              <div class="stage-body">
+                <div class="qr-frame">
+                  <div class="qr-scanline" aria-hidden="true"></div>
+                  <div id="qr-grid" class="qr-grid" aria-hidden="true"></div>
+                  <span id="qr-token" class="qr-token mono">AL-9K4X2P</span>
+                </div>
+
+                <div class="stage-meta">
+                  <div>
+                    <div class="stage-session-title">CSC 301 · Software Engineering</div>
+                    <div class="stage-session-sub">Anti-screenshot rotating QR active</div>
+                  </div>
+                  <div>
+                    <div class="rotation-label">
+                      <span>Next code refresh</span>
+                      <span id="qr-timer" class="mono">10s</span>
+                    </div>
+                    <div class="rotation-meter">
+                      <div id="rotation-fill" class="rotation-fill"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="checkin-feed">
+                <div class="feed-header">
+                  <span>Live Check-ins</span>
+                  <strong id="present-count" style="color: var(--ink);">46 checked in</strong>
+                </div>
+                <div id="feed-list" class="feed-list">
+                  <div class="feed-row">
+                    <div>
+                      <span class="feed-name">Ama Mensah</span>
+                      <span class="feed-id mono"> · CS-20418</span>
+                    </div>
+                    <span class="feed-status">Verified</span>
+                  </div>
+                  <div class="feed-row">
+                    <div>
+                      <span class="feed-name">Daniel Osei</span>
+                      <span class="feed-id mono"> · CS-20429</span>
+                    </div>
+                    <span class="feed-status">Verified</span>
+                  </div>
+                  <div class="feed-row">
+                    <div>
+                      <span class="feed-name">Zainab Bello</span>
+                      <span class="feed-id mono"> · CS-20451</span>
+                    </div>
+                    <span class="feed-status">Verified</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Flagship Product: AttendLoop -->
+      <section id="attendloop" class="section">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="section-kicker">Flagship Product</span>
+            <h2>Meet AttendLoop — Classroom attendance without the chaos.</h2>
+            <p>
+              Built for lecturers, teachers, and tutors who want accurate attendance in seconds instead of passing around paper sheets or calling out 200 names.
+            </p>
+          </div>
+
+          <div class="spotlight-card reveal">
+            <div class="spotlight-top">
+              <div class="product-identity">
+                <div class="product-icon" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                    <path d="M14 14h3v3h-3z" />
+                    <path d="M17 17h4v4h-4z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3>AttendLoop</h3>
+                  <p>Real-Time QR Classroom Attendance Platform by Ricloop</p>
+                </div>
+              </div>
+              <span class="card-tag card-tag--live">Production Ready</span>
+            </div>
+
+            <div class="feature-grid">
+              <article class="feature-tile">
+                <div class="feature-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                    <path d="M21 3v5h-5" />
+                  </svg>
+                </div>
+                <h4>Rotating QR Security</h4>
+                <p>Dynamic tokens refresh automatically on the projector screen to stop screenshot sharing and proxy check-ins.</p>
+              </article>
+
+              <article class="feature-tile">
+                <div class="feature-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="5" y="2" width="14" height="20" rx="2" />
+                    <path d="M12 18h.01" />
+                  </svg>
+                </div>
+                <h4>No Student App or Login</h4>
+                <p>Students simply point their phone camera at the screen, enter their ID &amp; name, and confirm in seconds.</p>
+              </article>
+
+              <article class="feature-tile">
+                <div class="feature-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                </div>
+                <h4>Geofence &amp; Device Guard</h4>
+                <p>Optional classroom proximity verification and duplicate-device controls keep attendance registers trustworthy.</p>
+              </article>
+
+              <article class="feature-tile">
+                <div class="feature-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <path d="M14 2v6h6" />
+                    <path d="M16 13H8" />
+                    <path d="M16 17H8" />
+                  </svg>
+                </div>
+                <h4>One-Click PDF &amp; CSV</h4>
+                <p>Export formatted registers and course-wide attendance summaries immediately after class ends.</p>
+              </article>
+            </div>
+
+            <div class="spotlight-footer">
+              <div class="domain-chip mono">
+                <span class="pulse-dot" style="width: 7px; height: 7px;"></span>
+                https://attend.ricloop.site
+              </div>
+              <a href="https://attend.ricloop.site" class="btn btn--primary" target="_blank" rel="noopener noreferrer">
+                Start with AttendLoop
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M7 17 17 7" />
+                  <path d="M7 7h10v10" />
+                </svg>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- The Ricloop Suite / Roadmap -->
+      <section id="products" class="section">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="section-kicker">The Ricloop Suite</span>
+            <h2>One company. A growing ecosystem of sharp tools.</h2>
+            <p>
+              We launch one focused product at a time—obsessing over speed, reliability, and real-world adoption before moving to the next.
+            </p>
+          </div>
+
+          <div class="cards-3">
+            <article class="card card--highlight reveal">
+              <span class="card-tag card-tag--live">Live · Product 01</span>
+              <h3>AttendLoop</h3>
+              <p>
+                Real-time rotating QR attendance register with projector mode, student verification, and exportable semester reports.
+              </p>
+              <a href="https://attend.ricloop.site" class="card-link" target="_blank" rel="noopener noreferrer">
+                Visit attend.ricloop.site →
+              </a>
+            </article>
+
+            <article class="card reveal">
+              <span class="card-tag card-tag--soon">In R&amp;D · Product 02</span>
+              <h3>Next in the Loop</h3>
+              <p>
+                We are researching our next workflow product for educators and fast-moving teams—built on the same real-time foundation.
+              </p>
+              <a href="#contact" class="card-link">Request early updates →</a>
+            </article>
+
+            <article class="card reveal">
+              <span class="card-tag card-tag--open">Partnerships</span>
+              <h3>Campus &amp; Team Rollouts</h3>
+              <p>
+                Deploying AttendLoop across a department, faculty, or organization? Talk directly with the Ricloop team for onboarding support.
+              </p>
+              <a href="#contact" class="card-link">Partner with Ricloop →</a>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Company Philosophy -->
+      <section id="principles" class="section">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="section-kicker">How We Build</span>
+            <h2>Engineered for real rooms, not slide decks.</h2>
+          </div>
+
+          <div class="cards-3">
+            <article class="card reveal">
+              <span class="pillar-num mono">01 · CLARITY</span>
+              <h3>Zero-friction adoption</h3>
+              <p>
+                If a tool needs a 40-page manual, it failed. Every Ricloop product is designed so teams can run live on day one.
+              </p>
+            </article>
+
+            <article class="card reveal">
+              <span class="pillar-num mono">02 · SPEED</span>
+              <h3>Real-time by default</h3>
+              <p>
+                Live updates, instant exports, and lightweight interfaces that load fast even on congested campus or mobile networks.
+              </p>
+            </article>
+
+            <article class="card reveal">
+              <span class="pillar-num mono">03 · TRUST</span>
+              <h3>Security &amp; dependability</h3>
+              <p>
+                Built with modern cloud infrastructure, strict privacy controls, and dependable uptime when your session is on the clock.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Contact CTA -->
+      <section id="contact" class="section">
+        <div class="container">
+          <div class="cta-band reveal">
+            <div>
+              <span class="section-kicker" style="color: var(--emerald-bright);">Connect with Ricloop</span>
+              <h2>Ready to try AttendLoop or talk with our team?</h2>
+              <p>
+                Whether you are an instructor rolling out AttendLoop this semester or an institution looking to partner, we respond quickly.
+              </p>
+              <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+                <a href="https://attend.ricloop.site" class="btn btn--primary" target="_blank" rel="noopener noreferrer">
+                  Launch AttendLoop
+                </a>
+                <a href="mailto:hello@ricloop.site" class="btn btn--secondary">
+                  Email Us
+                </a>
+              </div>
+            </div>
+
+            <div class="contact-box">
+              <div style="font-size: 0.82rem; color: var(--ink-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;">
+                Direct Contact
+              </div>
+              <div class="contact-email-row">
+                <span class="mono">hello@ricloop.site</span>
+                <button id="copy-email-btn" class="copy-btn" type="button">Copy</button>
+              </div>
+              <div style="font-size: 0.82rem; color: var(--ink-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; margin-top: 6px;">
+                Ricloop Domains
+              </div>
+              <div class="domain-list">
+                <span class="domain-chip mono">ricloop.site</span>
+                <a href="https://attend.ricloop.site" class="domain-chip mono" target="_blank" rel="noopener noreferrer">
+                  attend.ricloop.site ↗
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-copy" style="display: inline-flex; align-items: center; gap: 10px;">
+          <img src="/ricloop-logo-dark.png" alt="Ricloop" class="brand-mark brand-mark--sm" width="26" height="26" />
+          <span>© <span id="year">2026</span> <strong>Ricloop</strong>. All rights reserved.</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://attend.ricloop.site" target="_blank" rel="noopener noreferrer">AttendLoop</a>
+          <a href="https://attend.ricloop.site/privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
+          <a href="https://attend.ricloop.site/terms" target="_blank" rel="noopener noreferrer">Terms</a>
+          <a href="mailto:hello@ricloop.site">hello@ricloop.site</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

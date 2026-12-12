@@ -55,7 +55,7 @@ async function sendEmail({ to, subject, text, html, replyTo = '' }) {
   const defaultFrom =
     stripHeaderNewlines(process.env.MAIL_FROM || '') ||
     stripHeaderNewlines(process.env.SMTP_USER || '') ||
-    'AttendQR <no-reply@attendqr.local>';
+    'AttendLoop <no-reply@ricloop.site>';
 
   // 1. Prefer Resend HTTP API if configured
   if (resendKey) {
@@ -105,21 +105,21 @@ async function sendEmail({ to, subject, text, html, replyTo = '' }) {
 export async function sendSignupVerificationEmail({ to, name, code, expiresInMinutes = 15 }) {
   const safeName = stripHeaderNewlines(name || 'Instructor');
   const safeCode = stripHeaderNewlines(code);
-  const subject = `${safeCode} is your AttendQR verification code`;
+  const subject = `${safeCode} is your AttendLoop verification code`;
   const text = [
     `Hi ${safeName},`,
     '',
-    `Your AttendQR email verification code is: ${safeCode}`,
+    `Your AttendLoop email verification code is: ${safeCode}`,
     '',
     `Enter this 6-digit code to finish creating your instructor account. It expires in ${expiresInMinutes} minutes.`,
     '',
-    'If you did not try to create an AttendQR account, you can safely ignore this email.',
+    'If you did not try to create an AttendLoop account, you can safely ignore this email.',
   ].join('\n');
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; color: #0f172a;">
       <div style="font-size: 20px; font-weight: 700; margin-bottom: 16px;">
-        <span style="color: #0f2b5b;">attend</span><span style="color: #10c96f;"> qr</span>
+        <span style="color: #0f2b5b;">attend</span><span style="color: #10c96f;">loop</span>
       </div>
       <h2 style="font-size: 18px; margin: 0 0 10px;">Confirm your email address</h2>
       <p style="font-size: 14px; color: #475569; line-height: 1.55; margin: 0 0 20px;">
@@ -147,9 +147,9 @@ export async function sendSignupVerificationEmail({ to, name, code, expiresInMin
 
 export async function sendOwnerSecurityCodeEmail({ to, code, expiresInMinutes = 5 }) {
   const safeCode = stripHeaderNewlines(code);
-  const subject = `${safeCode} — AttendQR Owner Monitor Security Code`;
+  const subject = `${safeCode} — AttendLoop Owner Monitor Security Code`;
   const text = [
-    'AttendQR Owner Security Verification',
+    'AttendLoop Owner Security Verification',
     '',
     `Your one-time code to unlock the private Active Users Monitor is: ${safeCode}`,
     '',
@@ -160,7 +160,7 @@ export async function sendOwnerSecurityCodeEmail({ to, code, expiresInMinutes = 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; color: #0f172a;">
       <div style="font-size: 20px; font-weight: 700; margin-bottom: 16px;">
-        <span style="color: #0f2b5b;">attend</span><span style="color: #10c96f;"> qr</span>
+        <span style="color: #0f2b5b;">attend</span><span style="color: #10c96f;">loop</span>
       </div>
       <h2 style="font-size: 18px; margin: 0 0 10px;">Owner Monitor Security Code</h2>
       <p style="font-size: 14px; color: #475569; line-height: 1.55; margin: 0 0 18px;">
@@ -183,11 +183,11 @@ export async function sendOwnerSecurityCodeEmail({ to, code, expiresInMinutes = 
 export async function sendPasswordResetEmail({ to, name, code, expiresAt }) {
   const safeName = stripHeaderNewlines(name || 'Instructor');
   const safeCode = stripHeaderNewlines(code);
-  const subject = `AttendQR Password Reset Code: ${safeCode}`;
+  const subject = `AttendLoop Password Reset Code: ${safeCode}`;
   const text = [
     `Hi ${safeName},`,
     '',
-    `Your AttendQR password reset code is: ${safeCode}`,
+    `Your AttendLoop password reset code is: ${safeCode}`,
     '',
     'This code expires in 15 minutes. If you did not request a password reset, you can ignore this email.',
   ].join('\n');
@@ -195,11 +195,11 @@ export async function sendPasswordResetEmail({ to, name, code, expiresAt }) {
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; color: #0f172a;">
       <div style="font-size: 20px; font-weight: 700; margin-bottom: 16px;">
-        <span style="color: #0f2b5b;">attend</span><span style="color: #10c96f;"> qr</span>
+        <span style="color: #0f2b5b;">attend</span><span style="color: #10c96f;">loop</span>
       </div>
       <h2 style="font-size: 18px; margin: 0 0 10px;">Reset your password</h2>
       <p style="font-size: 14px; color: #475569; line-height: 1.55; margin: 0 0 20px;">
-        Hi ${escapeHtml(safeName)}, use this single-use code to reset your AttendQR password:
+        Hi ${escapeHtml(safeName)}, use this single-use code to reset your AttendLoop password:
       </p>
       <div style="background: #f1f5fb; border: 1px solid #d3dcec; border-radius: 12px; padding: 18px; text-align: center; margin-bottom: 20px;">
         <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 30px; font-weight: 700; letter-spacing: 0.25em; color: #0f172a;">
@@ -224,11 +224,11 @@ export async function sendPasswordResetEmail({ to, name, code, expiresAt }) {
 export async function sendAccountDeletionCodeEmail({ to, name, code, expiresInMinutes = 10 }) {
   const safeName = stripHeaderNewlines(name || 'Instructor');
   const safeCode = stripHeaderNewlines(code);
-  const subject = `${safeCode} — Confirm AttendQR Account Deletion`;
+  const subject = `${safeCode} — Confirm AttendLoop Account Deletion`;
   const text = [
     `Hi ${safeName},`,
     '',
-    `Your one-time code to permanently delete your AttendQR account and all associated data is: ${safeCode}`,
+    `Your one-time code to permanently delete your AttendLoop account and all associated data is: ${safeCode}`,
     '',
     `This code expires in ${expiresInMinutes} minutes and can only be used once.`,
     'If you did not request account deletion, ignore this email and change your password immediately.',
@@ -237,11 +237,11 @@ export async function sendAccountDeletionCodeEmail({ to, name, code, expiresInMi
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; color: #0f172a;">
       <div style="font-size: 20px; font-weight: 700; margin-bottom: 16px;">
-        <span style="color: #0f2b5b;">attend</span><span style="color: #10c96f;"> qr</span>
+        <span style="color: #0f2b5b;">attend</span><span style="color: #10c96f;">loop</span>
       </div>
       <h2 style="font-size: 18px; margin: 0 0 10px; color: #b91c1c;">Confirm permanent account deletion</h2>
       <p style="font-size: 14px; color: #475569; line-height: 1.55; margin: 0 0 20px;">
-        Hi ${escapeHtml(safeName)}, enter this single-use 6-digit code to permanently delete your AttendQR account and all associated courses, sessions, and attendance records:
+        Hi ${escapeHtml(safeName)}, enter this single-use 6-digit code to permanently delete your AttendLoop account and all associated courses, sessions, and attendance records:
       </p>
       <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 18px; text-align: center; margin-bottom: 20px;">
         <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 30px; font-weight: 700; letter-spacing: 0.25em; color: #991b1b;">
@@ -284,7 +284,7 @@ export async function sendSupportReportEmail({
   const cleanName = String(senderName || 'Instructor').trim();
   const cleanEmail = String(senderEmail || '').trim();
 
-  const mailSubject = `[AttendQR Support · ${cleanCategory}] ${cleanSubject}`;
+  const mailSubject = `[AttendLoop Support · ${cleanCategory}] ${cleanSubject}`;
   const text = [
     `Report ID: ${reportId}`,
     `From: ${cleanName} <${cleanEmail}>`,
@@ -298,7 +298,7 @@ export async function sendSupportReportEmail({
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #0f172a;">
       <div style="font-size: 18px; font-weight: 700; margin-bottom: 14px;">
-        <span style="color: #0f2b5b;">attend</span><span style="color: #10c96f;"> qr</span>
+        <span style="color: #0f2b5b;">attend</span><span style="color: #10c96f;">loop</span>
         <span style="font-size: 13px; color: #64748b; font-weight: 500; margin-left: 8px;">Problem Report</span>
       </div>
       <div style="background: #f1f5fb; border: 1px solid #d3dcec; border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; font-size: 13px;">

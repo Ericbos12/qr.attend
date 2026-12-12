@@ -49,12 +49,12 @@ export default function WelcomeOnboardingModal({ open, teacherName, onClose }) {
       </div>
 
       <div className="welcome-modal-hero">
-        <span className="welcome-badge">Welcome to AttendQR</span>
+        <span className="welcome-badge">Welcome to AttendLoop</span>
         <h2 id="welcome-modal-title" className="welcome-modal-title">
-          Hi {firstName}, here&apos;s what AttendQR does for your classes
+          Hi {firstName}, here&apos;s what AttendLoop does for your classes
         </h2>
         <p className="welcome-modal-sub">
-          AttendQR is a real-time QR code classroom attendance platform. Instead of passing paper
+          AttendLoop by Ricloop is a real-time QR code classroom attendance platform. Instead of passing paper
           sign-in sheets around class, you project a secure rotating QR code and watch verified
           student check-ins arrive live.
         </p>

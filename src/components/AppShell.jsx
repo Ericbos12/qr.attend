@@ -329,6 +329,33 @@ export default function AppShell({
             <div className="sidebar-account-email">{teacher?.email || ''}</div>
           </div>
         </div>
+        <a
+          href="https://ricloop.site"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            marginTop: 8,
+            padding: '4px 6px',
+            fontSize: '0.73rem',
+            fontWeight: 600,
+            color: 'var(--ink-muted)',
+            textDecoration: 'none',
+            opacity: 0.85,
+          }}
+          aria-label="A product by Ricloop"
+        >
+          <img
+            src="/ricloop-logo.png"
+            alt="Ricloop"
+            width={16}
+            height={16}
+            style={{ display: 'block', objectFit: 'contain' }}
+          />
+          <span>by Ricloop</span>
+        </a>
       </div>
     </div>
   );
@@ -394,7 +421,7 @@ export default function AppShell({
               className="mobile-only"
               onClick={() => onNavigate('/')}
               style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-              aria-label="AttendQR Home"
+              aria-label="AttendLoop Home"
             >
               <BrandLogo size={26} showText={false} />
             </button>

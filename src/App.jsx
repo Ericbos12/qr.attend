@@ -264,7 +264,7 @@ function AppContent() {
             animate={{ opacity: [0.55, 1, 0.55] }}
             transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
           >
-            Loading AttendQR...
+            Loading AttendLoop...
           </motion.span>
         </motion.div>
       </div>

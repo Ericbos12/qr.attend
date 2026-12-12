@@ -1,6 +1,6 @@
-# AttendQR — Classroom Attendance Register
+# AttendLoop (by Ricloop) — Classroom Attendance Register
 
-A real-time QR code classroom attendance web application. Instructors create an administrator account, manage saved course codes, and project a live rotating QR code during class. Students scan from their phone browser and enter their **Student ID** and **Full Name** — no pre-loaded student roster or app installation required.
+A real-time QR code classroom attendance web application by **Ricloop** (`ricloop.site`). Instructors create an administrator account, manage saved course codes, and project a live rotating QR code during class. Students scan from their phone browser and enter their **Student ID** and **Full Name** — no pre-loaded student roster or app installation required.
 
 ## Core Features
 - **Teacher Administrator Accounts**: Register/sign in, change password in-app, and reset forgotten passwords via 15-minute single-use reset codes.
@@ -18,7 +18,7 @@ A real-time QR code classroom attendance web application. Instructors create an 
 ### Environment Variables
 See `.env.example`:
 - `PORT` — HTTP port (set automatically by cloud hosts; defaults to `3001`).
-- `ATTENDQR_SECRET` — **Required**: cryptographically random string of at least 32 bytes.
+- `ATTENDLOOP_SECRET` (or legacy `ATTENDQR_SECRET`) — **Required**: cryptographically random string of at least 32 bytes.
 - `DATABASE_URL` — PostgreSQL connection string (Neon, Supabase, Railway).
 - `SQLITE_PATH` — Optional SQLite file path if deploying with a persistent volume instead of PostgreSQL.
 - `DATABASE_SSL` — Optional; defaults to SSL enabled for remote PostgreSQL (`false` disables SSL).

@@ -7,10 +7,10 @@ import BrandLogo from './BrandLogo';
 function PrivacyPolicyBody() {
   return (
     <div className="privacy-content">
-      <p className="privacy-updated">Effective: December 2026 · Service Operator: AttendQR</p>
+      <p className="privacy-updated">Effective: December 2026 · Service Operator: Ricloop (AttendLoop)</p>
 
       <p>
-        AttendQR is a classroom attendance register operated to help instructors verify live in-class
+        AttendLoop (a product of Ricloop) is a classroom attendance register operated to help instructors verify live in-class
         attendance with minimal personal data. We collect only what is strictly necessary to run the
         service and process paid passes.
       </p>
@@ -33,7 +33,7 @@ function PrivacyPolicyBody() {
           history — payment reference, selected plan, amount and currency (GHS), payment status, channel
           (e.g., Mobile Money or Card), Paystack transaction ID, and coverage dates.{' '}
           <strong>
-            AttendQR never collects, sees, or stores full card numbers, CVV codes, or Mobile Money PINs.
+            AttendLoop never collects, sees, or stores full card numbers, CVV codes, or Mobile Money PINs.
           </strong>
         </li>
         <li>
@@ -78,7 +78,7 @@ function PrivacyPolicyBody() {
 
       <h3>3. Third-Party Services &amp; Payment Processing</h3>
       <p>
-        AttendQR contains <strong>no advertising trackers or third-party social embeds</strong>.
+        AttendLoop contains <strong>no advertising trackers or third-party social embeds</strong>.
         External services are limited strictly to:
       </p>
       <ul>
@@ -109,7 +109,7 @@ function PrivacyPolicyBody() {
 
       <h3>5. Service Operator &amp; Contact</h3>
       <p>
-        <strong>Service:</strong> AttendQR Classroom Attendance Platform
+        <strong>Service:</strong> AttendLoop Classroom Attendance Platform by Ricloop (ricloop.site)
         <br />
         <strong>Support &amp; Data Protection Contact:</strong>{' '}
         <a href="mailto:attend.qrsupport@gmail.com" className="policy-mail-link">
@@ -161,7 +161,7 @@ export function PrivacyPolicyPage({ onGoHome }) {
             className="btn btn-secondary btn-sm"
             onClick={onGoHome}
           >
-            <ArrowLeft size={14} strokeWidth={1.75} /> Back to AttendQR
+            <ArrowLeft size={14} strokeWidth={1.75} /> Back to AttendLoop
           </button>
         </div>
 

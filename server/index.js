@@ -1587,7 +1587,7 @@ app.post(
       return res.status(429).json({ error: throttle.error });
     }
     const genericResetMessage =
-      'If an AttendQR account is associated with that email, a 15-minute 6-digit reset code has been sent.';
+      'If an AttendLoop account is associated with that email, a 15-minute 6-digit reset code has been sent.';
     const teacher = await store.findTeacherByEmail(cleanEmail);
     if (!teacher) {
       if (!isEmailConfigured() && IS_PRODUCTION) {
@@ -2693,7 +2693,7 @@ async function start() {
   const dbInfo = await ensureStoreReady();
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(
-      `AttendQR listening on port ${PORT} (database: ${dbInfo.dialect === 'postgres' ? 'postgresql' : 'sqlite'})`
+      `AttendLoop (by Ricloop) listening on port ${PORT} (database: ${dbInfo.dialect === 'postgres' ? 'postgresql' : 'sqlite'})`
     );
   });
 
@@ -2716,7 +2716,7 @@ const isMainModule =
 
 if (!IS_VERCEL && isMainModule) {
   start().catch((err) => {
-    console.error('Failed to start AttendQR server:', err);
+    console.error('Failed to start AttendLoop server:', err);
     process.exit(1);
   });
 }

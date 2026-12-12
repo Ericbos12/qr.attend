@@ -27,7 +27,7 @@ function pdfText(val) {
 }
 
 function sanitizeFilename(name) {
-  return String(name || 'attendqr_export')
+  return String(name || 'attendloop_export')
     .replace(/[^a-zA-Z0-9._-]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 120);
@@ -192,7 +192,7 @@ function drawPageFooters(doc) {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 40;
-  const generatedLabel = `Generated via AttendQR on ${formatDateTime(new Date().toISOString())}`;
+  const generatedLabel = `Generated via AttendLoop by Ricloop on ${formatDateTime(new Date().toISOString())}`;
 
   for (let i = 1; i <= pageCount; i += 1) {
     doc.setPage(i);
@@ -548,6 +548,6 @@ export async function exportReportPdf({
   const dateTag = new Date().toISOString().slice(0, 10);
   const prefix = selectedCourse
     ? sanitizeFilename(selectedCourse.code)
-    : 'AttendQR';
+    : 'AttendLoop';
   doc.save(`${prefix}_Attendance_Report_${dateTag}.pdf`);
 }
