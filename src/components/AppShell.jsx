@@ -22,12 +22,14 @@ import {
   CreditCard,
   Lock,
   Mail,
+  MonitorDown,
 } from 'lucide-react';
 import { api } from '../api';
 import { evaluatePassword } from '../passwordPolicy';
 import { EASE_OUT, MotionModal, PageTransition, PresenceCollapse, SPRING_MICRO, SPRING_SMOOTH, SPRING_SNAPPY } from '../motion';
 import { useFeedback } from './UiFeedback';
 import BrandLogo from './BrandLogo';
+import InstallAppModal from './InstallAppModal';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
 import TermsModal from './TermsModal';
 
@@ -62,6 +64,8 @@ export default function AppShell({
   subscriptionLocked = false,
   onNavigate,
   onLogout,
+  onTeacherUpdated,
+  pwa,
   liveSessions = [],
   onOpenProjector,
   breadcrumb = null,
@@ -71,9 +75,14 @@ export default function AppShell({
   const prefersReduced = useReducedMotion();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [showInstallModal, setShowInstallModal] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [pwMode, setPwMode] = useState('change'); // 'change' | 'reset-request' | 'reset-verify' | 'reset-set'
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [pwResetCode, setPwResetCode] = useState('');
+  const [pwResendCooldown, setPwResendCooldown] = useState(0);
   const [showPw, setShowPw] = useState({ current: false, next: false, confirm: false });
+  const [pwInfo, setPwInfo] = useState('');
   const [pwError, setPwError] = useState('');
   const [pwSaving, setPwSaving] = useState(false);
 
@@ -113,6 +122,7 @@ export default function AppShell({
         setShowDeleteModal(false);
         setShowPrivacyModal(false);
         setShowTermsModal(false);
+        setShowInstallModal(false);
         setAccountOpen(false);
         setMobileOpen(false);
       }
@@ -130,9 +140,49 @@ export default function AppShell({
     };
   }, []);
 
+  useEffect(() => {
+    if (pwResendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setPwResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [pwResendCooldown]);
+
+  function openPasswordModal(initialMode = null) {
+    const nextMode = initialMode || (teacher?.hasPassword === false ? 'reset-request' : 'change');
+    setPwMode(nextMode);
+    setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    setPwResetCode('');
+    setShowPw({ current: false, next: false, confirm: false });
+    setPwInfo('');
+    setPwError('');
+    setShowPasswordModal(true);
+  }
+
+  async function handleDesktopInstallClick() {
+    setMobileOpen(false);
+    setAccountOpen(false);
+    if (!pwa) return;
+    if (pwa.isInstalled) {
+      setShowInstallModal(true);
+      return;
+    }
+    if (pwa.canPromptNative) {
+      const outcome = await pwa.promptInstall();
+      if (outcome === 'accepted') {
+        toast('AttendLoop added to your device!', 'success');
+      } else if (outcome === 'manual') {
+        setShowInstallModal(true);
+      }
+      return;
+    }
+    setShowInstallModal(true);
+  }
+
   async function handleChangePassword(e) {
     e.preventDefault();
     setPwError('');
+    setPwInfo('');
     const pwEval = evaluatePassword(pwForm.newPassword, teacher?.email || '');
     if (!pwEval.valid) {
       setPwError(
@@ -153,6 +203,80 @@ export default function AppShell({
       setShowPasswordModal(false);
     } catch (err) {
       setPwError(err.message);
+    } finally {
+      setPwSaving(false);
+    }
+  }
+
+  async function handleSendInAppResetCode() {
+    if (!teacher?.email || pwSaving) return;
+    setPwError('');
+    setPwInfo('');
+    setPwSaving(true);
+    try {
+      const res = await api.forgotPassword(teacher.email);
+      setPwResetCode('');
+      setPwResendCooldown(30);
+      setPwInfo(res?.message || `A 6-digit reset code has been sent to ${teacher.email}.`);
+      setPwMode('reset-verify');
+    } catch (err) {
+      setPwError(err.message || 'Could not send reset code right now.');
+    } finally {
+      setPwSaving(false);
+    }
+  }
+
+  async function handleVerifyInAppResetCode(e) {
+    e.preventDefault();
+    const cleanCode = pwResetCode.replace(/\D/g, '').slice(0, 6);
+    if (cleanCode.length !== 6) {
+      setPwError('Please enter the 6-digit reset code sent to your email.');
+      return;
+    }
+    setPwError('');
+    setPwInfo('');
+    setPwSaving(true);
+    try {
+      const res = await api.verifyResetCode(teacher.email, cleanCode);
+      setPwResetCode(cleanCode);
+      setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setPwInfo(res?.message || 'Code verified. Set your new password below.');
+      setPwMode('reset-set');
+    } catch (err) {
+      setPwError(err.message || 'Invalid or expired reset code.');
+    } finally {
+      setPwSaving(false);
+    }
+  }
+
+  async function handleConfirmInAppReset(e) {
+    e.preventDefault();
+    setPwError('');
+    setPwInfo('');
+    const pwEval = evaluatePassword(pwForm.newPassword, teacher?.email || '');
+    if (!pwEval.valid) {
+      setPwError(
+        pwEval.hint ||
+          'New password must be at least 10 characters with uppercase, lowercase, a number, and a symbol.'
+      );
+      return;
+    }
+    if (pwForm.newPassword !== pwForm.confirmPassword) {
+      setPwError('New passwords do not match.');
+      return;
+    }
+    setPwSaving(true);
+    try {
+      const res = await api.resetPassword(teacher.email, pwResetCode, pwForm.newPassword);
+      if (res?.teacher) {
+        onTeacherUpdated?.(res.teacher);
+      }
+      toast('Password reset successfully', 'success');
+      setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setPwResetCode('');
+      setShowPasswordModal(false);
+    } catch (err) {
+      setPwError(err.message || 'Could not reset password. Please request a new code.');
     } finally {
       setPwSaving(false);
     }
@@ -231,6 +355,15 @@ export default function AppShell({
   const avatarInitial = (teacher?.name || 'A').trim().charAt(0).toUpperCase() || 'A';
   const currentLabel = getPageCrumbLabel(path);
   const billing = teacher?.billing || null;
+  const pwStrength = evaluatePassword(pwForm.newPassword, teacher?.email || '');
+  const pwStrengthBarColor =
+    pwStrength.tone === 'strong'
+      ? '#16a34a'
+      : pwStrength.tone === 'good'
+      ? '#22c55e'
+      : pwStrength.tone === 'fair'
+      ? '#d97706'
+      : '#dc2626';
 
   const renderSidebarContent = (scope) => (
     <div className="sidebar-inner">
@@ -308,6 +441,25 @@ export default function AppShell({
       </div>
 
       <div className="sidebar-footer">
+        {pwa && !pwa.isInstalled && (
+          <motion.button
+            type="button"
+            className="sidebar-install-btn"
+            whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+            transition={SPRING_MICRO}
+            onClick={handleDesktopInstallClick}
+            disabled={pwa.installing}
+          >
+            <MonitorDown size={15} strokeWidth={1.8} />
+            <span>
+              {pwa.installing
+                ? 'Installing...'
+                : pwa.platform.isIOS || pwa.platform.isAndroid
+                ? 'Install App'
+                : 'Add to Desktop'}
+            </span>
+          </motion.button>
+        )}
         <motion.button
           type="button"
           className="sidebar-support-btn"
@@ -530,13 +682,26 @@ export default function AppShell({
                     className="account-dropdown-item"
                     onClick={() => {
                       setAccountOpen(false);
-                      setPwError('');
-                      setShowPasswordModal(true);
+                      openPasswordModal();
                     }}
                   >
                     <KeyRound size={15} />
-                    <span>Change password</span>
+                    <span>Change / reset password</span>
                   </button>
+                  {pwa && !pwa.isInstalled && (
+                    <button
+                      type="button"
+                      className="account-dropdown-item"
+                      onClick={handleDesktopInstallClick}
+                    >
+                      <MonitorDown size={15} />
+                      <span>
+                        {pwa.platform.isIOS || pwa.platform.isAndroid
+                          ? 'Add to Home Screen'
+                          : 'Add to Desktop'}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="account-dropdown-item"
@@ -613,10 +778,12 @@ export default function AppShell({
         </main>
       </div>
 
-      {/* Change Password Modal */}
+      {/* Change / Reset Password Modal */}
       <MotionModal open={showPasswordModal} onClose={() => setShowPasswordModal(false)}>
         <div className="modal-header">
-          <h3 className="modal-title">Account Security</h3>
+          <h3 className="modal-title">
+            {pwMode === 'change' ? 'Change Password' : 'Reset Password'}
+          </h3>
           <button
             type="button"
             className="btn btn-ghost icon-btn"
@@ -633,113 +800,180 @@ export default function AppShell({
           </div>
         </div>
 
+        <PresenceCollapse show={Boolean(pwInfo)}>
+          <div className="alert alert-info" role="status" aria-live="polite">{pwInfo}</div>
+        </PresenceCollapse>
         <PresenceCollapse show={Boolean(pwError)}>
-          <div className="alert alert-error">{pwError}</div>
+          <div className="alert alert-error" role="alert">{pwError}</div>
         </PresenceCollapse>
 
-            {teacher?.hasPassword === false ? (
-              <div>
-                <p style={{ fontSize: '0.86rem', color: 'var(--ink-muted)', lineHeight: 1.55, marginBottom: 18 }}>
-                  Your account was created with <strong>Google Sign-In</strong> and does not have a local password yet.
-                  To add a password, sign out and use <strong>Forgot password</strong> on the sign-in screen.
-                </p>
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => setShowPasswordModal(false)}
-                  >
-                    Close
-                  </button>
-                </div>
+        {pwMode === 'change' ? (
+          <form onSubmit={handleChangePassword} autoComplete="on">
+            <input
+              type="email"
+              name="username"
+              autoComplete="username"
+              value={teacher?.email || ''}
+              readOnly
+              hidden
+            />
+            <div className="form-group">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                <label htmlFor="change-pw-current" className="form-label" style={{ marginBottom: 0 }}>
+                  Current Password
+                </label>
+                <button
+                  type="button"
+                  className="text-link-btn"
+                  style={{ fontSize: '0.76rem' }}
+                  onClick={() => {
+                    setPwError('');
+                    setPwInfo('');
+                    setPwMode('reset-request');
+                  }}
+                >
+                  Forgot password? Reset via email
+                </button>
               </div>
-            ) : (
-            <form onSubmit={handleChangePassword} autoComplete="on">
-              <input
-                type="email"
-                name="username"
-                autoComplete="username"
-                value={teacher?.email || ''}
-                readOnly
-                hidden
-              />
-              <div className="form-group">
-                <label htmlFor="change-pw-current" className="form-label">Current Password</label>
-                <div className="password-field">
-                  <input
-                    id="change-pw-current"
-                    name="current-password"
-                    type={showPw.current ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    className="input"
-                    value={pwForm.currentPassword}
-                    onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
-                    required
-                    autoFocus
-                  />
-                  <button
-                    type="button"
-                    className="password-toggle"
-                    onClick={() => setShowPw((s) => ({ ...s, current: !s.current }))}
-                    aria-label={showPw.current ? 'Hide password' : 'Show password'}
-                    title={showPw.current ? 'Hide password' : 'Show password'}
-                  >
-                    {showPw.current ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
+              <div className="password-field">
+                <input
+                  id="change-pw-current"
+                  name="current-password"
+                  type={showPw.current ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  className="input"
+                  value={pwForm.currentPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                  required
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPw((s) => ({ ...s, current: !s.current }))}
+                  aria-label={showPw.current ? 'Hide password' : 'Show password'}
+                  title={showPw.current ? 'Hide password' : 'Show password'}
+                >
+                  {showPw.current ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
               </div>
-              <div className="form-group">
-                <label htmlFor="change-pw-new" className="form-label">New Password</label>
-                <div className="password-field">
-                  <input
-                    id="change-pw-new"
-                    name="new-password"
-                    type={showPw.next ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    className="input"
-                    placeholder="10+ characters, mixed case & symbol"
-                    value={pwForm.newPassword}
-                    onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
-                    required
-                    minLength={10}
-                  />
-                  <button
-                    type="button"
-                    className="password-toggle"
-                    onClick={() => setShowPw((s) => ({ ...s, next: !s.next }))}
-                    aria-label={showPw.next ? 'Hide password' : 'Show password'}
-                    title={showPw.next ? 'Hide password' : 'Show password'}
-                  >
-                    {showPw.next ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
+            </div>
+            <div className="form-group">
+              <label htmlFor="change-pw-new" className="form-label">New Password</label>
+              <div className="password-field">
+                <input
+                  id="change-pw-new"
+                  name="new-password"
+                  type={showPw.next ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className="input"
+                  placeholder="10+ characters, mixed case & symbol"
+                  value={pwForm.newPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                  required
+                  minLength={10}
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPw((s) => ({ ...s, next: !s.next }))}
+                  aria-label={showPw.next ? 'Hide password' : 'Show password'}
+                  title={showPw.next ? 'Hide password' : 'Show password'}
+                >
+                  {showPw.next ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
               </div>
-              <div className="form-group">
-                <label htmlFor="change-pw-confirm" className="form-label">Confirm New Password</label>
-                <div className="password-field">
-                  <input
-                    id="change-pw-confirm"
-                    name="confirm-password"
-                    type={showPw.confirm ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    className="input"
-                    value={pwForm.confirmPassword}
-                    onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
-                    required
-                    minLength={10}
-                  />
-                  <button
-                    type="button"
-                    className="password-toggle"
-                    onClick={() => setShowPw((s) => ({ ...s, confirm: !s.confirm }))}
-                    aria-label={showPw.confirm ? 'Hide password' : 'Show password'}
-                    title={showPw.confirm ? 'Hide password' : 'Show password'}
-                  >
-                    {showPw.confirm ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
+              {pwForm.newPassword.length > 0 && (
+                <div className="auth-pw-feedback" style={{ marginTop: 8 }}>
+                  <div className="auth-pw-bar-track" aria-hidden="true">
+                    <div
+                      className="auth-pw-bar-fill"
+                      style={{
+                        width: `${pwStrength.percent}%`,
+                        backgroundColor: pwStrengthBarColor,
+                      }}
+                    />
+                  </div>
+                  {pwStrength.hint && (
+                    <div className={`pw-meter-caption tone-${pwStrength.tone}`} role="status" aria-live="polite">
+                      <span>{pwStrength.hint}</span>
+                      <span className="tnum">{pwStrength.percent}%</span>
+                    </div>
+                  )}
                 </div>
+              )}
+            </div>
+            <div className="form-group">
+              <label htmlFor="change-pw-confirm" className="form-label">Confirm New Password</label>
+              <div className="password-field">
+                <input
+                  id="change-pw-confirm"
+                  name="confirm-password"
+                  type={showPw.confirm ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className="input"
+                  value={pwForm.confirmPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
+                  required
+                  minLength={10}
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPw((s) => ({ ...s, confirm: !s.confirm }))}
+                  aria-label={showPw.confirm ? 'Hide password' : 'Show password'}
+                  title={showPw.confirm ? 'Hide password' : 'Show password'}
+                >
+                  {showPw.confirm ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+              {pwForm.confirmPassword.length > 0 && pwForm.confirmPassword !== pwForm.newPassword && (
+                <div className="pw-meter-caption tone-weak" role="status" aria-live="polite" style={{ marginTop: 6 }}>
+                  <span>New passwords do not match.</span>
+                </div>
+              )}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowPasswordModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={pwSaving || !pwStrength.valid || pwForm.newPassword !== pwForm.confirmPassword}
+              >
+                <KeyRound size={14} /> {pwSaving ? 'Updating...' : 'Update Password'}
+              </button>
+            </div>
+          </form>
+        ) : pwMode === 'reset-request' ? (
+          <div>
+            <p style={{ fontSize: '0.86rem', color: 'var(--ink-muted)', lineHeight: 1.55, marginBottom: 18 }}>
+              Forgot your current password? We&apos;ll send a 6-digit verification code to{' '}
+              <strong style={{ color: 'var(--ink)' }}>{teacher?.email}</strong> so you can set a new password right here.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {teacher?.hasPassword !== false ? (
+                <button
+                  type="button"
+                  className="text-link-btn"
+                  style={{ fontSize: '0.8rem' }}
+                  onClick={() => {
+                    setPwError('');
+                    setPwInfo('');
+                    setPwMode('change');
+                  }}
+                >
+                  Use current password instead
+                </button>
+              ) : (
+                <span />
+              )}
+              <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -747,12 +981,184 @@ export default function AppShell({
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary" disabled={pwSaving}>
-                  <KeyRound size={14} /> {pwSaving ? 'Updating...' : 'Update Password'}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleSendInAppResetCode}
+                  disabled={pwSaving}
+                >
+                  <Mail size={14} /> {pwSaving ? 'Sending code...' : 'Send reset code'}
                 </button>
               </div>
-            </form>
-            )}
+            </div>
+          </div>
+        ) : pwMode === 'reset-verify' ? (
+          <form onSubmit={handleVerifyInAppResetCode}>
+            <div className="form-group">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <label htmlFor="inapp-reset-code" className="form-label" style={{ marginBottom: 0 }}>
+                  6-Digit Reset Code
+                </label>
+                <button
+                  type="button"
+                  className="text-link-btn"
+                  style={{ fontSize: '0.76rem', opacity: pwResendCooldown > 0 ? 0.55 : 1 }}
+                  onClick={handleSendInAppResetCode}
+                  disabled={pwResendCooldown > 0 || pwSaving}
+                >
+                  {pwResendCooldown > 0 ? `Resend in ${pwResendCooldown}s` : 'Resend code'}
+                </button>
+              </div>
+              <input
+                id="inapp-reset-code"
+                className="input mono"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="Enter 6-digit code"
+                value={pwResetCode}
+                onChange={(e) => setPwResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                required
+                autoFocus
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 18 }}>
+              <button
+                type="button"
+                className="text-link-btn"
+                style={{ fontSize: '0.8rem' }}
+                onClick={() => {
+                  setPwError('');
+                  setPwInfo('');
+                  setPwMode(teacher?.hasPassword !== false ? 'change' : 'reset-request');
+                }}
+              >
+                Back
+              </button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setShowPasswordModal(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={pwSaving || pwResetCode.replace(/\D/g, '').length !== 6}
+                >
+                  {pwSaving ? 'Verifying...' : 'Verify Code'}
+                </button>
+              </div>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleConfirmInAppReset} autoComplete="on">
+            <input
+              type="email"
+              name="username"
+              autoComplete="username"
+              value={teacher?.email || ''}
+              readOnly
+              hidden
+            />
+            <div className="form-group">
+              <label htmlFor="inapp-reset-pw-new" className="form-label">New Password</label>
+              <div className="password-field">
+                <input
+                  id="inapp-reset-pw-new"
+                  name="new-password"
+                  type={showPw.next ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className="input"
+                  placeholder="10+ characters, mixed case & symbol"
+                  value={pwForm.newPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                  required
+                  minLength={10}
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPw((s) => ({ ...s, next: !s.next }))}
+                  aria-label={showPw.next ? 'Hide password' : 'Show password'}
+                  title={showPw.next ? 'Hide password' : 'Show password'}
+                >
+                  {showPw.next ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+              {pwForm.newPassword.length > 0 && (
+                <div className="auth-pw-feedback" style={{ marginTop: 8 }}>
+                  <div className="auth-pw-bar-track" aria-hidden="true">
+                    <div
+                      className="auth-pw-bar-fill"
+                      style={{
+                        width: `${pwStrength.percent}%`,
+                        backgroundColor: pwStrengthBarColor,
+                      }}
+                    />
+                  </div>
+                  {pwStrength.hint && (
+                    <div className={`pw-meter-caption tone-${pwStrength.tone}`} role="status" aria-live="polite">
+                      <span>{pwStrength.hint}</span>
+                      <span className="tnum">{pwStrength.percent}%</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="form-group">
+              <label htmlFor="inapp-reset-pw-confirm" className="form-label">Confirm New Password</label>
+              <div className="password-field">
+                <input
+                  id="inapp-reset-pw-confirm"
+                  name="confirm-password"
+                  type={showPw.confirm ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className="input"
+                  value={pwForm.confirmPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
+                  required
+                  minLength={10}
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPw((s) => ({ ...s, confirm: !s.confirm }))}
+                  aria-label={showPw.confirm ? 'Hide password' : 'Show password'}
+                  title={showPw.confirm ? 'Hide password' : 'Show password'}
+                >
+                  {showPw.confirm ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+              {pwForm.confirmPassword.length > 0 && pwForm.confirmPassword !== pwForm.newPassword && (
+                <div className="pw-meter-caption tone-weak" role="status" aria-live="polite" style={{ marginTop: 6 }}>
+                  <span>New passwords do not match.</span>
+                </div>
+              )}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowPasswordModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={pwSaving || !pwStrength.valid || pwForm.newPassword !== pwForm.confirmPassword}
+              >
+                <KeyRound size={14} /> {pwSaving ? 'Saving...' : 'Save New Password'}
+              </button>
+            </div>
+          </form>
+        )}
       </MotionModal>
 
       {/* Report a Problem Modal */}
@@ -1005,6 +1411,13 @@ export default function AppShell({
 
       <PrivacyPolicyModal open={showPrivacyModal} onClose={() => setShowPrivacyModal(false)} />
       <TermsModal open={showTermsModal} onClose={() => setShowTermsModal(false)} />
+      {pwa && (
+        <InstallAppModal
+          open={showInstallModal}
+          onClose={() => setShowInstallModal(false)}
+          pwa={pwa}
+        />
+      )}
     </div>
   );
 }

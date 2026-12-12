@@ -1,0 +1,8 @@
+{
+  "name": "ricloop-site",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "resend": "^6.44.0"
+  }
+}

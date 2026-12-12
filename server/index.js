@@ -49,7 +49,6 @@ const PORT = Number(process.env.PORT) || 3001;
 const SESSION_COOKIE_NAME = 'attendqr_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const DEVICE_COOKIE_NAME = 'attendqr_dev';
-const OAUTH_STATE_COOKIE_NAME = 'attendqr_oauth_state';
 const ALLOWED_ORIGINS = new Set(
   (process.env.ALLOWED_ORIGINS || '')
     .split(',')
@@ -104,105 +103,6 @@ async function equalizeResponseDelay(startMs, minMs = 280) {
   if (remaining > 0) {
     await new Promise((resolve) => setTimeout(resolve, remaining));
   }
-}
-
-function parseAllowedRedirectUris() {
-  const candidates = [
-    ...(process.env.GOOGLE_ALLOWED_REDIRECT_URIS || '').split(','),
-    process.env.GOOGLE_REDIRECT_URI || '',
-  ]
-    .map((u) => u.trim())
-    .filter(Boolean);
-
-  const allowlist = new Set();
-  for (const raw of candidates) {
-    try {
-      const parsed = new URL(raw);
-      const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
-      if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocal)) continue;
-      if (parsed.pathname !== '/api/auth/google/callback') continue;
-      if (parsed.search || parsed.hash) continue;
-      allowlist.add(parsed.origin + parsed.pathname);
-    } catch {
-      // Ignore malformed env entries
-    }
-  }
-
-  // Trusted Vercel production host fallback (never derived from untrusted request headers)
-  const hasHttpsAllowlist = Array.from(allowlist).some((u) => u.startsWith('https://'));
-  if (IS_VERCEL && !hasHttpsAllowlist) {
-    const vercelProdHost = (process.env.VERCEL_PROJECT_PRODUCTION_URL || '')
-      .trim()
-      .replace(/^https?:\/\//i, '')
-      .replace(/\/+$/, '');
-    if (vercelProdHost && /^[a-z0-9.-]+$/i.test(vercelProdHost)) {
-      allowlist.add(`https://${vercelProdHost}/api/auth/google/callback`);
-    }
-  }
-
-  // Local development convenience fallback ONLY when not in production and no explicit allowlist was set
-  if (allowlist.size === 0 && !IS_PRODUCTION) {
-    allowlist.add(`http://localhost:${PORT}/api/auth/google/callback`);
-  }
-
-  return Array.from(allowlist);
-}
-
-const PREAPPROVED_GOOGLE_REDIRECTS = parseAllowedRedirectUris();
-const PREAPPROVED_GOOGLE_REDIRECT_SET = new Set(PREAPPROVED_GOOGLE_REDIRECTS);
-
-const UNTRUSTED_REDIRECT_QUERY_KEYS = [
-  'redirect_uri',
-  'redirect',
-  'redirect_url',
-  'return_to',
-  'returnTo',
-  'next',
-  'callback',
-  'continue',
-  'url',
-];
-
-function getGoogleOAuthConfig(req) {
-  const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
-  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
-  const hasAllowlist = PREAPPROVED_GOOGLE_REDIRECTS.length > 0;
-
-  let redirectUri = null;
-  let rejectedReason = null;
-
-  if (req && hasAllowlist) {
-    // 1. NEVER trust redirect URLs passed in query parameters; reject any unapproved redirect attempt
-    for (const key of UNTRUSTED_REDIRECT_QUERY_KEYS) {
-      const val = req.query?.[key];
-      if (val !== undefined && String(val).trim() !== '') {
-        rejectedReason = 'Untrusted redirect parameter is not permitted.';
-        break;
-      }
-    }
-
-    // 2. Strictly match the request's origin against the preapproved exact allowlist (never construct an arbitrary URL)
-    if (!rejectedReason) {
-      const reqOrigin = getRequestOrigin(req);
-      const exactCandidate = `${reqOrigin}/api/auth/google/callback`;
-      if (PREAPPROVED_GOOGLE_REDIRECT_SET.has(exactCandidate)) {
-        redirectUri = exactCandidate;
-      } else {
-        rejectedReason = 'Request host does not match any preapproved OAuth redirect URI.';
-      }
-    }
-  } else if (hasAllowlist) {
-    redirectUri = PREAPPROVED_GOOGLE_REDIRECTS[0];
-  }
-
-  return {
-    enabled: Boolean(clientId && clientSecret && hasAllowlist),
-    clientId,
-    clientSecret,
-    redirectUri,
-    rejectedReason,
-    allowlist: PREAPPROVED_GOOGLE_REDIRECTS,
-  };
 }
 
 const app = express();
@@ -309,7 +209,7 @@ const CSP_POLICY = [
   "object-src 'none'",
   "base-uri 'self'",
   "frame-ancestors 'none'",
-  "form-action 'self' https://accounts.google.com",
+  "form-action 'self'",
 ].join('; ');
 
 app.use((req, res, next) => {
@@ -1003,197 +903,6 @@ app.post(
   })
 );
 
-app.get('/api/auth/providers', (_req, res) => {
-  const google = getGoogleOAuthConfig();
-  res.json({ google: google.enabled });
-});
-
-app.get('/api/auth/google', authRateLimit, (req, res) => {
-  const google = getGoogleOAuthConfig(req);
-  if (!google.enabled) {
-    return res.redirect(
-      `/#auth_error=${encodeURIComponent(
-        'Google Sign-In is currently unavailable. Please sign in with your email and password.'
-      )}`
-    );
-  }
-  if (google.rejectedReason || !google.redirectUri || !PREAPPROVED_GOOGLE_REDIRECT_SET.has(google.redirectUri)) {
-    return res.status(400).json({
-      error: google.rejectedReason || 'OAuth redirect URI is not in the preapproved allowlist.',
-      code: 'DISALLOWED_REDIRECT_URI',
-    });
-  }
-
-  const intent = req.query.intent === 'login' ? 'login' : 'signup';
-  const state = crypto.randomBytes(24).toString('base64url');
-  const codeVerifier = crypto.randomBytes(32).toString('base64url');
-  const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
-
-  const payload = Buffer.from(
-    JSON.stringify({
-      state,
-      codeVerifier,
-      redirectUri: google.redirectUri,
-      intent,
-      exp: Date.now() + 10 * 60 * 1000,
-    })
-  ).toString('base64url');
-
-  const signed = signCookieValue(payload);
-  const secureFlag = isRequestHttps(req) ? '; Secure' : '';
-  res.append(
-    'Set-Cookie',
-    `${OAUTH_STATE_COOKIE_NAME}=${encodeURIComponent(signed)}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=600${secureFlag}`
-  );
-
-  const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-  authUrl.searchParams.set('client_id', google.clientId);
-  authUrl.searchParams.set('redirect_uri', google.redirectUri);
-  authUrl.searchParams.set('response_type', 'code');
-  authUrl.searchParams.set('scope', 'openid email profile');
-  authUrl.searchParams.set('state', state);
-  authUrl.searchParams.set('code_challenge', codeChallenge);
-  authUrl.searchParams.set('code_challenge_method', 'S256');
-  authUrl.searchParams.set('prompt', 'select_account');
-
-  res.redirect(authUrl.toString());
-});
-
-app.get(
-  '/api/auth/google/callback',
-  authRateLimit,
-  asyncHandler(async (req, res) => {
-    const clearStateCookie = () => {
-      const secureFlag = isRequestHttps(req) ? '; Secure' : '';
-      res.append(
-        'Set-Cookie',
-        `${OAUTH_STATE_COOKIE_NAME}=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`
-      );
-    };
-    const failRedirect = (message) => {
-      clearStateCookie();
-      return res.redirect(`/#auth_error=${encodeURIComponent(message)}`);
-    };
-
-    const google = getGoogleOAuthConfig(req);
-    if (!google.enabled) {
-      return failRedirect('Google Sign-In is not configured on the server.');
-    }
-    if (google.rejectedReason) {
-      clearStateCookie();
-      return res.status(400).json({
-        error: google.rejectedReason,
-        code: 'DISALLOWED_REDIRECT_URI',
-      });
-    }
-
-    if (req.query.error) {
-      return failRedirect('Google sign-in was cancelled or denied.');
-    }
-
-    const code = typeof req.query.code === 'string' ? req.query.code : '';
-    const state = typeof req.query.state === 'string' ? req.query.state : '';
-    if (!code || !state) {
-      return failRedirect('Invalid Google sign-in response. Please try again.');
-    }
-
-    const cookies = parseCookies(req);
-    const verifiedPayload = verifyCookieValue(cookies[OAUTH_STATE_COOKIE_NAME]);
-    if (!verifiedPayload) {
-      return failRedirect('Google sign-in session expired. Please try again.');
-    }
-
-    let stateData;
-    try {
-      stateData = JSON.parse(Buffer.from(verifiedPayload, 'base64url').toString('utf8'));
-    } catch {
-      return failRedirect('Invalid Google sign-in state. Please try again.');
-    }
-
-    if (
-      !stateData ||
-      !safeEqualStrings(stateData.state, state) ||
-      !stateData.codeVerifier ||
-      !PREAPPROVED_GOOGLE_REDIRECT_SET.has(stateData.redirectUri) ||
-      Date.now() > Number(stateData.exp || 0)
-    ) {
-      return failRedirect('Google sign-in verification failed. Please try again.');
-    }
-
-    clearStateCookie();
-
-    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        code,
-        client_id: google.clientId,
-        client_secret: google.clientSecret,
-        redirect_uri: stateData.redirectUri,
-        grant_type: 'authorization_code',
-        code_verifier: stateData.codeVerifier,
-      }),
-    });
-
-    if (!tokenRes.ok) {
-      return res.redirect(
-        `/#auth_error=${encodeURIComponent('Could not complete Google sign-in. Please verify your Google OAuth credentials and redirect URI.')}`
-      );
-    }
-
-    const tokenData = await tokenRes.json();
-    if (!tokenData?.access_token) {
-      return res.redirect(
-        `/#auth_error=${encodeURIComponent('Google did not return an access token. Please try again.')}`
-      );
-    }
-
-    const profileRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
-      headers: { Authorization: `Bearer ${tokenData.access_token}` },
-    });
-
-    if (!profileRes.ok) {
-      return res.redirect(
-        `/#auth_error=${encodeURIComponent('Failed to retrieve your Google account profile.')}`
-      );
-    }
-
-    const profile = await profileRes.json();
-    const email = typeof profile?.email === 'string' ? profile.email.trim().toLowerCase() : '';
-    const emailVerified = profile?.email_verified === true;
-    if (!email || !emailVerified) {
-      return res.redirect(
-        `/#auth_error=${encodeURIComponent('Your Google account must have a verified email address.')}`
-      );
-    }
-
-    let isNewAccount = false;
-    let teacher = await store.findTeacherByEmail(email);
-    if (!teacher) {
-      if (stateData.intent === 'login') {
-        const msg = `There is no account with ${email}. Please create an account first.`;
-        return res.redirect(
-          `/#auth_error=${encodeURIComponent(msg)}&auth_action=signup&auth_email=${encodeURIComponent(email)}`
-        );
-      }
-      isNewAccount = true;
-      const displayName =
-        (typeof profile?.name === 'string' && profile.name.trim()) ||
-        email.split('@')[0] ||
-        'Instructor';
-      teacher = await store.createTeacher({
-        name: displayName,
-        email,
-        password: crypto.randomBytes(32).toString('hex'),
-        hasPassword: false,
-      });
-    }
-
-    await issueTeacherSession(req, res, teacher);
-    res.redirect(isNewAccount ? '/?oauth_new=1' : '/');
-  })
-);
-
 app.get('/api/auth/me', requireTeacher, (req, res) => {
   res.json({ teacher: sanitizeTeacher(req.teacher) });
 });
@@ -1387,7 +1096,7 @@ app.post(
   asyncHandler(async (req, res) => {
     if (req.teacher.hasPassword === false) {
       return res.status(400).json({
-        error: 'Your account uses Google Sign-In and does not have a password yet. Use "Forgot password" on the sign-in screen to set one.',
+        error: 'Your account does not have a password set yet. Use "Forgot password" to set one via email code.',
       });
     }
     const { currentPassword, newPassword } = req.body || {};
@@ -1504,7 +1213,7 @@ app.delete(
       }
     } else {
       return res.status(400).json({
-        error: 'Please request and enter the 6-digit email confirmation code to delete your Google-linked account.',
+        error: 'Please request and enter the 6-digit email confirmation code to delete your account.',
       });
     }
 
@@ -1700,6 +1409,7 @@ app.post(
         error: 'Too many failed reset code attempts. Please wait 15 minutes and request a new code.',
       });
     }
+    const currentAuth = await resolveAuthenticatedTeacher(req);
     const result = await store.consumePasswordResetToken(cleanEmail, cleanCode, newPassword);
     if (!result.ok) {
       await recordAccountFailure(`reset:${cleanEmail}`);
@@ -1707,14 +1417,31 @@ app.post(
     }
     await clearAccountLockout(`reset:${cleanEmail}`);
     await clearAccountLockout(cleanEmail);
+    let refreshedTeacher = null;
     if (result.teacher?.id) {
       await store.writeAuditLog({
         actorId: result.teacher.id,
         action: 'password_reset',
         targetId: result.teacher.id,
       });
+      // If the caller is already signed in as this exact teacher (in-app password reset),
+      // keep their current browser signed in with a fresh session while all other sessions stay revoked.
+      if (currentAuth?.teacher?.id && safeEqualStrings(currentAuth.teacher.id, result.teacher.id)) {
+        clearOwnerGateCookie(req, res);
+        const refreshed = await store.findTeacherById(result.teacher.id);
+        if (refreshed) {
+          await issueTeacherSession(req, res, refreshed);
+          refreshedTeacher = sanitizeTeacher(refreshed);
+        }
+      }
     }
-    res.json({ ok: true, message: 'Password has been reset. You may now sign in.' });
+    res.json({
+      ok: true,
+      message: refreshedTeacher
+        ? 'Password has been reset successfully.'
+        : 'Password has been reset. You may now sign in.',
+      ...(refreshedTeacher ? { teacher: refreshedTeacher } : {}),
+    });
   })
 );
 
@@ -2664,6 +2391,14 @@ if (!IS_VERCEL && fs.existsSync(distDir)) {
       dotfiles: 'deny',
       etag: true,
       maxAge: IS_PRODUCTION ? '1h' : 0,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('sw.js')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          res.setHeader('Service-Worker-Allowed', '/');
+        } else if (filePath.endsWith('.webmanifest')) {
+          res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+        }
+      },
     })
   );
   app.get('*', (req, res, next) => {

@@ -18,9 +18,8 @@ function PrivacyPolicyBody() {
       <h3>1. Only Necessary Data Collected</h3>
       <ul>
         <li>
-          <strong>Instructor accounts:</strong> Full name, email address, and either a one-way salted
-          cryptographic password hash (scrypt) or verified Google account name/email when you choose{' '}
-          <strong>Continue with Google</strong>.
+          <strong>Instructor accounts:</strong> Full name, email address, and a one-way salted
+          cryptographic password hash (scrypt).
         </li>
         <li>
           <strong>Course &amp; attendance records:</strong> Course code, course title, lecture room,
@@ -39,7 +38,7 @@ function PrivacyPolicyBody() {
         <li>
           <strong>Anti-fraud signals, cookies &amp; optional GPS (minimized):</strong> We use strictly
           necessary first-party <code>HttpOnly</code> cookies to keep instructors signed in securely,
-          protect the Owner 2FA gate and Google OAuth flow, and assign a random 30-day device identifier
+          protect the Owner 2FA gate, and assign a random 30-day device identifier
           that prevents duplicate check-ins from one phone. Students may optionally choose to save their
           Student ID and full name locally in their own browser for faster check-ins (clearable anytime).
           IP addresses are used strictly for rate limiting and are <strong>not</strong> stored in
@@ -63,7 +62,7 @@ function PrivacyPolicyBody() {
       </p>
       <ul>
         <li>
-          <strong>Consent:</strong> Instructor account registration, optional Google Sign-In, and student
+          <strong>Consent:</strong> Instructor account registration and student
           check-in submission.
         </li>
         <li>
@@ -90,10 +89,9 @@ function PrivacyPolicyBody() {
           Paystack under Paystack&apos;s Privacy Policy.
         </li>
         <li>
-          <strong>Authentication, hosting &amp; delivery:</strong> Google Sign-In (only when you click
-          Continue with Google), Google Fonts, cookieless privacy-friendly page-view counts (Vercel Web
-          Analytics, with query tokens stripped and no cookies stored), and transactional email delivery
-          for verification/reset codes and support reports.
+          <strong>Hosting &amp; delivery:</strong> Google Fonts, cookieless privacy-friendly page-view
+          counts (Vercel Web Analytics, with query tokens stripped and no cookies stored), and
+          transactional email delivery for verification/reset codes and support reports.
         </li>
       </ul>
 

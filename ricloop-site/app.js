@@ -15,33 +15,65 @@
     });
   }
 
-  // Contact inquiry form
-  // EDIT HERE: Once you create your company email or Formspree endpoint,
-  // set CONTACT_EMAIL (e.g. 'contact@ricloop.site') below to enable mailto.
-  const CONTACT_EMAIL = '';
-
+  // Contact inquiry form — submits privately to /api/contact (Resend serverless function)
   const form = document.getElementById('inquiry-form');
   const note = document.getElementById('form-note');
   if (form) {
-    form.addEventListener('submit', (e) => {
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const defaultBtnText = submitBtn ? submitBtn.textContent : 'Send Inquiry';
+
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = document.getElementById('f-name')?.value.trim() || '';
       const contact = document.getElementById('f-contact')?.value.trim() || '';
       const topic = document.getElementById('f-topic')?.value || 'Ricloop Inquiry';
       const message = document.getElementById('f-message')?.value.trim() || '';
+      const website = document.getElementById('f-website')?.value || '';
 
-      if (CONTACT_EMAIL) {
-        const body = `Name: ${name}\nContact: ${contact}\nTopic: ${topic}\n\n${message}`;
-        window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
-          `[Ricloop] ${topic}`
-        )}&body=${encodeURIComponent(body)}`;
-        if (note) note.textContent = `Opening your email app to send to ${CONTACT_EMAIL}...`;
-      } else {
+      if (note) {
+        note.classList.remove('is-error');
+        note.textContent = 'Sending your inquiry...';
+      }
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Sending...';
+      }
+
+      const idempotencyKey =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `inquiry-${crypto.randomUUID()}`
+          : `inquiry-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+      try {
+        const res = await fetch('/api/contact', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Idempotency-Key': idempotencyKey,
+          },
+          body: JSON.stringify({ name, contact, topic, message, website }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Could not send your inquiry. Please try again.');
+        }
+
         if (note) {
-          note.textContent =
-            'Thanks! Direct inbox routing is being finalized—please add your email in app.js when ready.';
+          note.classList.remove('is-error');
+          note.textContent = "Thanks! Your inquiry has been received—we'll get back to you soon.";
         }
         form.reset();
+      } catch (err) {
+        if (note) {
+          note.classList.add('is-error');
+          note.textContent = err?.message || 'Something went wrong. Please try again.';
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = defaultBtnText;
+        }
       }
     });
   }

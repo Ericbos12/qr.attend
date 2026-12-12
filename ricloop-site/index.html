@@ -8,22 +8,61 @@
     <!-- ================================================================
          EDIT HERE: Page Title & SEO Description
          ================================================================ -->
-    <title>Ricloop — Software Products &amp; Website Design</title>
+    <title>Ricloop: Software Products &amp; Website Design in Ghana</title>
     <meta
       name="description"
-      content="Ricloop is a technology company building practical web software — starting with AttendLoop for QR classroom attendance — and designing sleek custom websites."
+      content="Ricloop is a software company in Ghana building AttendLoop (QR code class registers for lecturers and teachers) and custom websites for businesses and schools."
     />
 
     <link rel="canonical" href="https://ricloop.site/" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Ricloop" />
+    <meta property="og:locale" content="en_GH" />
     <meta property="og:url" content="https://ricloop.site/" />
-    <meta property="og:title" content="Ricloop — Software Products &amp; Website Design" />
+    <meta property="og:title" content="Ricloop: Software Products &amp; Website Design in Ghana" />
     <meta
       property="og:description"
-      content="Home of AttendLoop QR Attendance and custom website design by Ricloop."
+      content="attend.ricloop.site — QR code class registers for lecturers and teachers, plus custom websites for businesses and schools."
     />
     <meta property="og:image" content="https://ricloop.site/ricloop-logo.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Ricloop: Software Products &amp; Website Design in Ghana" />
+    <meta
+      name="twitter:description"
+      content="Home of AttendLoop QR class attendance (attend.ricloop.site) and custom website design by Ricloop."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://ricloop.site/#organization",
+            "name": "Ricloop",
+            "url": "https://ricloop.site/",
+            "logo": "https://ricloop.site/ricloop-logo.png",
+            "description": "Software company in Ghana building AttendLoop for QR code classroom attendance and custom websites for businesses and schools.",
+            "areaServed": { "@type": "Country", "name": "Ghana" },
+            "brand": [
+              {
+                "@type": "Brand",
+                "name": "AttendLoop",
+                "url": "https://attend.ricloop.site/"
+              }
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://ricloop.site/#website",
+            "url": "https://ricloop.site/",
+            "name": "Ricloop",
+            "inLanguage": "en-GH",
+            "publisher": { "@id": "https://ricloop.site/#organization" }
+          }
+        ]
+      }
+    </script>
 
     <link rel="icon" type="image/png" href="/ricloop-logo-light.png" />
     <link rel="apple-touch-icon" href="/ricloop-logo.png" />
@@ -97,11 +136,11 @@
             </div>
 
             <h1>
-              Sleek software &amp; <span class="accent">modern websites</span> built to work.
+              Practical software &amp; <span class="accent">clean websites</span> built in Ghana.
             </h1>
 
             <p class="hero-copy">
-              Ricloop is a digital product and web design company. We build practical tools for schools and teams — starting with <strong>AttendLoop</strong> — and design fast, clean websites for businesses and brands.
+              Ricloop builds web tools for schools and teams, starting with <strong>AttendLoop</strong> for QR class attendance, and designs fast websites for businesses and schools.
             </p>
 
             <div class="hero-btns">
@@ -188,9 +227,9 @@
                   attend.ricloop.site
                 </span>
               </div>
-              <h3>AttendLoop — QR Attendance Register</h3>
+              <h3>AttendLoop — QR Class Attendance</h3>
               <p>
-                Built for lecturers, teachers, and tutors who are tired of slow paper attendance sheets. Start a live session, project your rotating QR code on screen, and watch verified attendance fill up in real time.
+                Built for lecturers, teachers, and tutors who are done with paper sign-in sheets. Start a session, put the rotating QR code on screen, and watch students check in on their phones.
               </p>
               <a
                 href="https://attend.ricloop.site"
@@ -209,7 +248,7 @@
               </div>
               <div class="feature-box">
                 <h4>Camera-Ready</h4>
-                <p>Students scan straight from their phone browser—zero downloads.</p>
+                <p>Students scan straight from their phone browser with no downloads.</p>
               </div>
               <div class="feature-box">
                 <h4>Optional GPS Radius</h4>
@@ -228,7 +267,7 @@
               <span class="pill-next">Coming Next</span>
               <h3>Ricloop School Management System</h3>
               <p>
-                Next on our roadmap: a complete school platform where institutions can register their school, organize courses and departments, manage student records, and streamline daily academic operations in one place.
+                Next on our roadmap: a school platform where institutions can register their school, organize classes and courses, keep student records, and run daily term work in one place.
               </p>
             </div>
             <a href="#contact" class="btn btn-outline btn-sm">Get Notified</a>
@@ -275,7 +314,7 @@
               <span class="service-num">03</span>
               <h3>Landing Pages &amp; Launch Setup</h3>
               <p>
-                High-impact landing pages for new products or campaigns—complete with custom domain setup, SSL, fast hosting, and clean SEO.
+                Focused product and campaign pages with custom domain setup, SSL, fast hosting, and clean search indexing.
               </p>
             </article>
           </div>
@@ -315,6 +354,15 @@
 
           <div class="contact-card">
             <form id="inquiry-form">
+              <input
+                id="f-website"
+                name="website"
+                type="text"
+                tabindex="-1"
+                autocomplete="off"
+                aria-hidden="true"
+                hidden
+              />
               <div class="field-grid">
                 <div class="field">
                   <label for="f-name">Your Name</label>

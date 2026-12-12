@@ -167,7 +167,6 @@ async function downloadCsv(path, fallbackFilename = 'export.csv') {
 
 export const api = {
   // Teacher Administrator Auth & Password Management
-  getAuthProviders: () => request('/api/auth/providers', { public: true }),
   login: (email, password) =>
     request('/api/auth/login', {
       method: 'POST',

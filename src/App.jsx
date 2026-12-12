@@ -11,8 +11,10 @@ import {
 } from './api';
 import { FeedbackProvider } from './components/UiFeedback';
 import AppShell from './components/AppShell';
+import LandingPage from './components/LandingPage';
 import LoginView from './components/LoginView';
 import Dashboard from './components/Dashboard';
+import { usePwaInstall } from './pwa';
 import ReportsView from './components/ReportsView';
 import ProjectorView from './components/ProjectorView';
 import SessionDetail from './components/SessionDetail';
@@ -28,12 +30,10 @@ function getCurrentPath() {
 }
 
 function AppContent() {
+  const pwa = usePwaInstall();
   const [path, setPath] = useState(getCurrentPath());
   const [teacher, setTeacher] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [authError, setAuthError] = useState('');
-  const [authAction, setAuthAction] = useState('');
-  const [authPrefillEmail, setAuthPrefillEmail] = useState('');
   const [showWelcomeGuide, setShowWelcomeGuide] = useState(false);
   const [needsPlanSelection, setNeedsPlanSelection] = useState(false);
 
@@ -76,50 +76,13 @@ function AppContent() {
     authCheckedRef.current = true;
     setCheckingAuth(true);
 
-    let isNewGoogleUser = false;
-    const searchParams = new URLSearchParams(window.location.search);
-    if (searchParams.get('oauth_new') === '1') {
-      isNewGoogleUser = true;
-      searchParams.delete('oauth_new');
-      const nextSearch = searchParams.toString();
-      window.history.replaceState(
-        null,
-        '',
-        window.location.pathname + (nextSearch ? `?${nextSearch}` : '') + window.location.hash
-      );
-    }
-
-    if (window.location.hash && window.location.hash.length > 1) {
-      const hashParams = new URLSearchParams(window.location.hash.slice(1));
-      const googleErr = hashParams.get('auth_error');
-      const googleAction = hashParams.get('auth_action') || '';
-      const googleEmail = hashParams.get('auth_email') || '';
-      if (googleErr || googleAction || hashParams.has('google_auth')) {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      }
-      if (googleErr) {
-        setAuthError(googleErr);
-      }
-      if (googleAction) {
-        setAuthAction(googleAction);
-      }
-      if (googleEmail) {
-        setAuthPrefillEmail(googleEmail);
-      }
-    }
-
     api
       .me()
       .then((res) => {
-        setAuthError('');
         const t = res.teacher;
         setTeacher(t);
         if (t && !t.isOwner) {
-          if (isNewGoogleUser && t.billing?.status !== 'active') {
-            setPlanSelectionPending(t.id, true);
-            setNeedsPlanSelection(true);
-            navigate('/billing');
-          } else if (t.billing?.status === 'active') {
+          if (t.billing?.status === 'active') {
             setPlanSelectionPending(t.id, false);
             setNeedsPlanSelection(false);
           } else if (isPlanSelectionPending(t.id)) {
@@ -189,9 +152,14 @@ function AppContent() {
     };
   }, [teacher]);
 
-  // Silently bounce non-owners away from /admin
+  // Silently bounce non-owners away from /admin, and signed-in users away from public auth routes
   useEffect(() => {
-    if (teacher && path === '/admin' && !teacher.isOwner) {
+    if (!teacher) return;
+    if (path === '/admin' && !teacher.isOwner) {
+      navigate('/');
+      return;
+    }
+    if (path === '/login' || path === '/signup' || path === '/register' || path === '/forgot-password') {
       navigate('/');
     }
   }, [teacher, path, navigate]);
@@ -228,7 +196,7 @@ function AppContent() {
     navigate('/');
   }, [navigate]);
 
-  // Public legal pages (required for Google OAuth Branding & Paystack compliance)
+  // Public legal pages (required for Paystack compliance)
   if (path === '/privacy' || path === '/privacy-policy') {
     return <PrivacyPolicyPage onGoHome={() => navigate('/')} />;
   }
@@ -272,15 +240,29 @@ function AppContent() {
   }
 
   if (!teacher) {
+    const isAuthRoute =
+      path === '/login' ||
+      path === '/signup' ||
+      path === '/register' ||
+      path === '/forgot-password';
+
+    if (!isAuthRoute) {
+      return <LandingPage onNavigate={navigate} pwa={pwa} />;
+    }
+
+    const initialMode =
+      path === '/signup' || path === '/register'
+        ? 'register'
+        : path === '/forgot-password'
+        ? 'forgot'
+        : 'login';
+
     return (
       <LoginView
-        initialError={authError}
-        initialAction={authAction}
-        initialEmail={authPrefillEmail}
+        initialMode={initialMode}
+        onNavigate={navigate}
+        pwa={pwa}
         onAuthenticated={(t, opts = {}) => {
-          setAuthError('');
-          setAuthAction('');
-          setAuthPrefillEmail('');
           setTeacher(t);
           if (opts.isNewAccount && !t?.isOwner) {
             setPlanSelectionPending(t.id, true);
@@ -405,6 +387,10 @@ function AppContent() {
       subscriptionLocked={isSubscriptionLocked}
       onNavigate={navigate}
       onLogout={handleLogout}
+      onTeacherUpdated={(updatedTeacher) => {
+        if (updatedTeacher) setTeacher(updatedTeacher);
+      }}
+      pwa={pwa}
       liveSessions={liveSessions}
       onOpenProjector={(id) => navigate(`/session/${id}/present`)}
       breadcrumb={detailMatch ? detailCrumb : null}

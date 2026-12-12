@@ -10,6 +10,7 @@ import {
   EyeOff,
   Globe,
   MapPin,
+  MonitorDown,
   QrCode,
   ShieldCheck,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import { api } from '../api';
 import { evaluatePassword } from '../passwordPolicy';
 import { EASE_OUT, PresenceCollapse, SPRING_MICRO, SPRING_SNAPPY } from '../motion';
 import BrandLogo from './BrandLogo';
+import InstallAppModal from './InstallAppModal';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
 import TermsModal from './TermsModal';
 
@@ -28,55 +30,52 @@ const LANGUAGES = [
 
 const COPY = {
   en: {
-    aboutEyebrow: 'About AttendLoop',
-    mobileAboutEyebrow: 'What is AttendLoop?',
-    heroTitleLine1: 'Classroom attendance made simple,',
-    heroTitleAccent: 'verified in real time',
+    aboutEyebrow: 'AttendLoop',
+    mobileAboutEyebrow: 'AttendLoop',
+    heroTitleLine1: 'The class register,',
+    heroTitleAccent: 'without the paper.',
     heroLead:
-      'AttendLoop by Ricloop is a real-time QR code attendance platform built for lecturers, teachers, and tutors to replace paper sign-in sheets with fast, fraud-proof classroom check-ins.',
+      'Project a rotating QR code in class. Students scan with their phone camera, type their Student ID once, and show up on your register.',
     mobileAboutText:
-      'AttendLoop is a live QR code attendance register by Ricloop for lecturers and teachers. Project a rotating QR code in class—students scan with their phone camera (no app required) and appear on your register instantly.',
+      'Project a rotating QR code in class. Students scan with their phone camera and appear on your register right away. No app needed.',
     highlights: [
       {
-        bold: 'Take attendance in seconds with rotating QR codes:',
-        text: 'Project a live QR code that refreshes every 5–30 seconds so screenshots expire immediately.',
+        bold: 'Rotating QR codes:',
+        text: 'Refreshes every 5 to 30 seconds so forwarded screenshots expire quickly.',
       },
       {
-        bold: 'Zero student app or login needed:',
-        text: 'Students simply point their phone camera, enter their Student ID & name once, and check in.',
+        bold: 'No student app or account:',
+        text: 'Students scan with their phone camera, enter their Student ID and name once, and submit.',
       },
       {
-        bold: 'Stop proxy check-ins automatically:',
-        text: 'One-device-per-session locking and optional classroom GPS radius verify students are actually in class.',
+        bold: 'One phone per session:',
+        text: 'Device locking and optional classroom GPS stop students from signing in for absent friends.',
       },
       {
-        bold: 'Live attendance registers & 1-click CSV exports:',
-        text: 'Track Present and Late arrivals in real time, organize courses, and export clean reports anytime.',
+        bold: 'Clean CSV & PDF registers:',
+        text: 'Track Present and Late check-ins live, organize courses, and export sheets anytime.',
       },
     ],
-    howItWorksBold: 'How it works in 3 simple steps:',
+    howItWorksBold: 'How it works:',
     howItWorksText:
-      'Create a course, start a live attendance session, and project the rotating QR code on screen. Students scan with their phone camera and appear on your register instantly—ready to export to CSV.',
+      'Add a course, start a session, and project the QR code on screen. Students scan with their phone camera and appear on your list, ready to export to CSV or PDF.',
     calloutMeta: 'AttendLoop by Ricloop · Built for university lectures, labs, and classrooms',
-    trustLabel: '1-month free trial included with every instructor account',
-    badges: ['Rotating QR Codes', 'Anti-Proxy Lock', 'Optional GPS Radius', 'CSV Exports'],
+    trustLabel: '30-day free trial included on every instructor account',
+    badges: ['Rotating QR', 'Device Lock', 'Optional GPS', 'CSV & PDF'],
     signupTitle: 'Create your account',
-    signupSubtitle: 'Starts with a 30-day free trial. No payment required today.',
-    continueGoogle: 'Continue with Google',
-    signupGoogle: 'Sign up with Google',
-    noAccountCta: 'Create an account →',
-    signupFromLoginHint:
-      'No account found with that email yet. Click "Sign up with Google" below to create your account right away, or register with email.',
-    orSignupEmail: 'or sign up with email',
+    signupSubtitle: 'Includes a 30-day free trial. No payment required today.',
     firstName: 'First Name',
     lastName: 'Last Name',
     emailAddress: 'Email Address',
     email: 'Email',
     password: 'Password',
     newPassword: 'New password',
+    confirmNewPassword: 'Confirm new password',
     passwordPlaceholderSignup: 'Create a strong password (10+ chars)',
     passwordPlaceholderLogin: 'Enter your password',
     passwordPlaceholderReset: '10+ chars, mixed case & symbol',
+    confirmPasswordPlaceholder: 'Re-enter your new password',
+    passwordsMismatch: 'Passwords do not match.',
     emailPlaceholderLogin: 'Enter your email',
     consentPrefix: 'By signing up, you agree to our ',
     termsOfService: 'Terms & Conditions',
@@ -93,7 +92,6 @@ const COPY = {
     forgotPassword: 'Forgot password?',
     logIn: 'Log in',
     loggingIn: 'Logging in...',
-    orDivider: 'OR',
     noAccount: "Don't have an account?",
     signUpLink: 'Sign Up',
     verifyEmailTitle: 'Verify your email',
@@ -152,21 +150,18 @@ const COPY = {
     badges: ['QR Codes Rotatifs', 'Verrou Anti-Proxy', 'Rayon GPS Optionnel', 'Exports CSV'],
     signupTitle: 'Créer votre compte',
     signupSubtitle: 'Inclut un essai gratuit de 30 jours. Aucun paiement requis aujourd’hui.',
-    continueGoogle: 'Continuer avec Google',
-    signupGoogle: 'S’inscrire avec Google',
-    noAccountCta: 'Créer un compte →',
-    signupFromLoginHint:
-      'Aucun compte trouvé avec cet e-mail. Cliquez sur « S’inscrire avec Google » ci-dessous pour créer votre compte immédiatement, ou inscrivez-vous par e-mail.',
-    orSignupEmail: 'ou s’inscrire par e-mail',
     firstName: 'Prénom',
     lastName: 'Nom',
     emailAddress: 'Adresse e-mail',
     email: 'E-mail',
     password: 'Mot de passe',
     newPassword: 'Nouveau mot de passe',
+    confirmNewPassword: 'Confirmer le mot de passe',
     passwordPlaceholderSignup: 'Mot de passe fort (10+ caractères)',
     passwordPlaceholderLogin: 'Entrez votre mot de passe',
     passwordPlaceholderReset: '10+ caractères, majuscule et symbole',
+    confirmPasswordPlaceholder: 'Saisissez à nouveau le mot de passe',
+    passwordsMismatch: 'Les mots de passe ne correspondent pas.',
     emailPlaceholderLogin: 'Entrez votre e-mail',
     consentPrefix: 'En vous inscrivant, vous acceptez nos ',
     termsOfService: 'Conditions générales',
@@ -183,7 +178,6 @@ const COPY = {
     forgotPassword: 'Mot de passe oublié ?',
     logIn: 'Se connecter',
     loggingIn: 'Connexion...',
-    orDivider: 'OU',
     noAccount: 'Pas encore de compte ?',
     signUpLink: 'S’inscrire',
     verifyEmailTitle: 'Vérifiez votre e-mail',
@@ -242,21 +236,18 @@ const COPY = {
     badges: ['Códigos QR Rotativos', 'Bloqueo Anti-Proxy', 'Radio GPS Opcional', 'Exportación CSV'],
     signupTitle: 'Crea tu cuenta',
     signupSubtitle: 'Incluye una prueba gratuita de 30 días. Sin pago hoy.',
-    continueGoogle: 'Continuar con Google',
-    signupGoogle: 'Registrarse con Google',
-    noAccountCta: 'Crear una cuenta →',
-    signupFromLoginHint:
-      'Aún no existe una cuenta con ese correo. Haz clic en "Registrarse con Google" abajo para crear tu cuenta de inmediato, o regístrate con correo.',
-    orSignupEmail: 'o regístrate con correo',
     firstName: 'Nombre',
     lastName: 'Apellido',
     emailAddress: 'Correo electrónico',
     email: 'Correo electrónico',
     password: 'Contraseña',
     newPassword: 'Nueva contraseña',
+    confirmNewPassword: 'Confirmar nueva contraseña',
     passwordPlaceholderSignup: 'Crea una contraseña segura (10+ caracteres)',
     passwordPlaceholderLogin: 'Ingresa tu contraseña',
     passwordPlaceholderReset: '10+ caracteres, mayúsculas y símbolo',
+    confirmPasswordPlaceholder: 'Vuelve a ingresar tu nueva contraseña',
+    passwordsMismatch: 'Las contraseñas no coinciden.',
     emailPlaceholderLogin: 'Ingresa tu correo electrónico',
     consentPrefix: 'Al registrarte, aceptas nuestros ',
     termsOfService: 'Términos y Condiciones',
@@ -273,7 +264,6 @@ const COPY = {
     forgotPassword: '¿Olvidaste tu contraseña?',
     logIn: 'Iniciar sesión',
     loggingIn: 'Iniciando sesión...',
-    orDivider: 'O',
     noAccount: '¿No tienes una cuenta?',
     signUpLink: 'Registrarse',
     verifyEmailTitle: 'Verifica tu correo',
@@ -298,29 +288,6 @@ const COPY = {
     copyright: 'AttendLoop de Ricloop · 2026. Todos los derechos reservados.',
   },
 };
-
-function GoogleIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3.01h3.87c2.26-2.08 3.56-5.15 3.56-8.66z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.28 14.28A7.22 7.22 0 0 1 4.9 12c0-.79.14-1.56.38-2.28v-3.1H1.28a12 12 0 0 0 0 10.76l4-3.1z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.1C6.23 6.88 8.88 4.77 12 4.77z"
-      />
-    </svg>
-  );
-}
 
 /**
  * 6-box numeric PIN input:
@@ -473,13 +440,13 @@ function OtpPinBoxes({
   );
 }
 
-export default function LoginView({
-  onAuthenticated,
-  initialError = '',
-  initialAction = '',
-  initialEmail = '',
-}) {
-  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'verify-signup' | 'forgot' | 'verify-reset' | 'reset'
+export default function LoginView({ onAuthenticated, initialMode = 'login', onNavigate, pwa }) {
+  const [mode, setMode] = useState(initialMode); // 'login' | 'register' | 'verify-signup' | 'forgot' | 'verify-reset' | 'reset'
+  const [showInstallModal, setShowInstallModal] = useState(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
   const [lang, setLang] = useState(() => {
     try {
       const saved = localStorage.getItem('attendqr_lang');
@@ -493,18 +460,18 @@ export default function LoginView({
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState(initialEmail || '');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [signupCode, setSignupCode] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resetCode, setResetCode] = useState('');
   const [pinFocusTick, setPinFocusTick] = useState(0);
   const [info, setInfo] = useState('');
-  const [error, setError] = useState(initialError);
-  const [suggestSignUp, setSuggestSignUp] = useState(initialAction === 'signup');
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [googleEnabled, setGoogleEnabled] = useState(null);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
@@ -591,56 +558,36 @@ export default function LoginView({
     return () => clearInterval(timer);
   }, [resendCooldown]);
 
-  useEffect(() => {
-    if (initialError) {
-      setError(initialError);
-    }
-    if (initialAction === 'signup') {
-      setSuggestSignUp(true);
-    }
-    if (initialEmail) {
-      setEmail(initialEmail);
-    }
-  }, [initialError, initialAction, initialEmail]);
-
-  useEffect(() => {
-    let active = true;
-    api
-      .getAuthProviders()
-      .then((res) => {
-        if (active) setGoogleEnabled(Boolean(res?.google));
-      })
-      .catch(() => {
-        if (active) setGoogleEnabled(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   function switchMode(nextMode, opts = {}) {
     setMode(nextMode);
     setError('');
-    setSuggestSignUp(false);
     setInfo(opts.info || '');
+    setConfirmPassword('');
+    setShowConfirmPassword(false);
+    if (nextMode === 'forgot' || nextMode === 'reset') {
+      setPassword('');
+    }
+    if (onNavigate) {
+      if (nextMode === 'login') onNavigate('/login');
+      else if (nextMode === 'register') onNavigate('/signup');
+      else if (nextMode === 'forgot') onNavigate('/forgot-password');
+    }
   }
 
-  function handleMoveToSignUpFromMissingAccount() {
-    switchMode('register', { info: t.signupFromLoginHint });
-  }
-
-  function handleGoogleContinue(intent = 'login') {
-    setError('');
-    setInfo('');
-    setSuggestSignUp(false);
-    if (googleEnabled === false) {
-      setError(
-        'Google Sign-In is currently unavailable. Please continue with your email and password.'
-      );
+  async function handleDesktopInstallClick() {
+    if (!pwa) return;
+    if (pwa.isInstalled) {
+      setShowInstallModal(true);
       return;
     }
-    const safeIntent = intent === 'signup' ? 'signup' : 'login';
-    window.location.href = `/api/auth/google?intent=${safeIntent}`;
+    if (pwa.canPromptNative) {
+      const outcome = await pwa.promptInstall();
+      if (outcome === 'manual') {
+        setShowInstallModal(true);
+      }
+      return;
+    }
+    setShowInstallModal(true);
   }
 
   async function handleAuthSubmit(e) {
@@ -677,9 +624,6 @@ export default function LoginView({
       }
     } catch (err) {
       setError(err.message);
-      if (mode === 'login' && (err.code === 'NO_ACCOUNT' || err.status === 404)) {
-        setSuggestSignUp(true);
-      }
     } finally {
       setLoading(false);
     }
@@ -727,8 +671,9 @@ export default function LoginView({
     setInfo('');
     setLoading(true);
     try {
-      await api.forgotPassword(email);
+      const data = await api.forgotPassword(email);
       setResetCode('');
+      setInfo(data?.message || '');
       setResendCooldown(30);
       setMode('verify-reset');
     } catch (err) {
@@ -753,6 +698,7 @@ export default function LoginView({
       const data = await api.verifyResetCode(email, clean);
       setResetCode(clean);
       setPassword('');
+      setConfirmPassword('');
       setInfo(data.message || 'Code verified. Set your new password below.');
       setMode('reset');
     } catch (err) {
@@ -770,9 +716,10 @@ export default function LoginView({
     setInfo('');
     setLoading(true);
     try {
-      await api.forgotPassword(email);
+      const data = await api.forgotPassword(email);
       setResetCode('');
       setPinFocusTick((tTick) => tTick + 1);
+      setInfo(data?.message || '');
       setResendCooldown(30);
     } catch (err) {
       setError(err.message);
@@ -789,11 +736,16 @@ export default function LoginView({
       setError(strength.hint || 'Please choose a stronger password (at least 10 characters with mixed case, number, and symbol).');
       return;
     }
+    if (password !== confirmPassword) {
+      setError(t.passwordsMismatch);
+      return;
+    }
     setLoading(true);
     try {
       const data = await api.resetPassword(email, resetCode, password);
       setResetCode('');
       setPassword('');
+      setConfirmPassword('');
       setInfo(data.message);
       setMode('login');
     } catch (err) {
@@ -861,13 +813,40 @@ export default function LoginView({
           className="auth-wati-logo-link"
           onClick={(e) => {
             e.preventDefault();
-            switchMode('login');
+            if (onNavigate) {
+              onNavigate('/');
+            } else {
+              switchMode('login');
+            }
           }}
         >
           <BrandLogo size={32} animated />
         </a>
 
         <div className="auth-wati-topbar-actions" ref={langMenuRef}>
+          {onNavigate && (
+            <button
+              type="button"
+              className="auth-wati-pill"
+              onClick={() => onNavigate('/')}
+            >
+              <ArrowLeft size={14} strokeWidth={1.9} aria-hidden="true" />
+              <span>Home</span>
+            </button>
+          )}
+
+          {pwa && !pwa.isInstalled && (
+            <button
+              type="button"
+              className="auth-wati-pill"
+              onClick={handleDesktopInstallClick}
+              disabled={pwa.installing}
+            >
+              <MonitorDown size={14} strokeWidth={1.9} aria-hidden="true" />
+              <span>{pwa.platform.isIOS || pwa.platform.isAndroid ? 'Install app' : 'Add to Desktop'}</span>
+            </button>
+          )}
+
           <div className="auth-lang-wrap">
             <button
               type="button"
@@ -1039,40 +1018,12 @@ export default function LoginView({
                   </PresenceCollapse>
                   <PresenceCollapse show={Boolean(error)}>
                     <div className="alert alert-error auth-wati-alert" role="alert">
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
-                        <span>{error}</span>
-                        {isLogin && suggestSignUp && (
-                          <div>
-                            <button
-                              type="button"
-                              className="auth-green-link"
-                              style={{ fontWeight: 700 }}
-                              onClick={handleMoveToSignUpFromMissingAccount}
-                            >
-                              {t.noAccountCta}
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                      {error}
                     </div>
                   </PresenceCollapse>
 
               {isRegister ? (
                 <>
-                  <button
-                    type="button"
-                    className="auth-google-btn"
-                    onClick={() => handleGoogleContinue('signup')}
-                    disabled={loading}
-                  >
-                    <GoogleIcon />
-                    <span>{t.signupGoogle}</span>
-                  </button>
-
-                  <div className="auth-wati-divider">
-                    <span>{t.orSignupEmail}</span>
-                  </div>
-
                   <form onSubmit={handleAuthSubmit} className="auth-wati-form" autoComplete="on">
                     <div className="auth-name-row">
                       <div className="auth-field">
@@ -1326,20 +1277,6 @@ export default function LoginView({
                       {loading ? t.loggingIn : t.logIn}
                     </button>
                   </form>
-
-                  <div className="auth-wati-divider">
-                    <span>{t.orDivider}</span>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="auth-google-btn"
-                    onClick={() => handleGoogleContinue('login')}
-                    disabled={loading}
-                  >
-                    <GoogleIcon />
-                    <span>{t.continueGoogle}</span>
-                  </button>
 
                   <p className="auth-switch-prompt">
                     {t.noAccount}{' '}
@@ -1672,7 +1609,7 @@ export default function LoginView({
                       </button>
                     </div>
 
-                    {password.length > 0 && (
+                      {password.length > 0 && (
                       <div className="auth-pw-feedback">
                         <div className="auth-pw-bar-track" aria-hidden="true">
                           <div
@@ -1697,10 +1634,51 @@ export default function LoginView({
                     )}
                   </div>
 
+                  <div className="auth-field">
+                    <label htmlFor="auth-reset-confirm-password" className="auth-field-label">
+                      {t.confirmNewPassword}
+                    </label>
+                    <div className="auth-password-wrap">
+                      <input
+                        id="auth-reset-confirm-password"
+                        name="confirm-password"
+                        className="auth-wati-input has-icon-right"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        enterKeyHint="done"
+                        placeholder={t.confirmPasswordPlaceholder}
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        minLength={10}
+                        required
+                      />
+                      <button
+                        type="button"
+                        className="auth-eye-btn"
+                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                        aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showConfirmPassword ? (
+                          <EyeOff size={18} strokeWidth={1.8} />
+                        ) : (
+                          <Eye size={18} strokeWidth={1.8} />
+                        )}
+                      </button>
+                    </div>
+                    {confirmPassword.length > 0 && confirmPassword !== password && (
+                      <div className="pw-meter-caption tone-weak" role="status" aria-live="polite">
+                        <span>{t.passwordsMismatch}</span>
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     className="auth-wati-primary-btn"
                     type="submit"
-                    disabled={loading || !strength.valid}
+                    disabled={loading || !strength.valid || password !== confirmPassword}
                   >
                     {loading ? t.savingNewPassword : t.saveNewPassword}
                   </button>
@@ -1764,6 +1742,13 @@ export default function LoginView({
 
       <PrivacyPolicyModal open={showPrivacy} onClose={() => setShowPrivacy(false)} />
       <TermsModal open={showTerms} onClose={() => setShowTerms(false)} />
+      {pwa && (
+        <InstallAppModal
+          open={showInstallModal}
+          onClose={() => setShowInstallModal(false)}
+          pwa={pwa}
+        />
+      )}
     </div>
   );
 }
