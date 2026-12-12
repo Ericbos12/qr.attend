@@ -4,21 +4,18 @@ import {
   BarChart3,
   BookOpen,
   Check,
-  CheckCircle2,
   Clock,
   Download,
   FileSpreadsheet,
   Lock,
   MapPin,
   Menu,
-  MonitorDown,
   QrCode,
   ShieldCheck,
   Smartphone,
   X,
 } from 'lucide-react';
 import BrandLogo from './BrandLogo';
-import InstallAppModal from './InstallAppModal';
 
 const TIMELINE_STEPS = [
   {
@@ -107,7 +104,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Can I add AttendLoop to my laptop desktop?',
-    a: 'Yes. Click "Add to Desktop" in the top bar (or in the sidebar after signing in) to install it on Windows, Mac, or your phone. It opens in its own app window without browser tabs.',
+    a: 'Yes. Once you sign in, click "Add to Desktop" in the sidebar or account menu to install it on Windows, Mac, or your phone. It opens in its own app window without browser tabs.',
   },
   {
     q: 'What happens after the 30-day free trial?',
@@ -240,10 +237,9 @@ function HeroShowcase() {
   );
 }
 
-export default function LandingPage({ onNavigate, pwa }) {
+export default function LandingPage({ onNavigate }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [showInstallModal, setShowInstallModal] = useState(false);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -251,28 +247,6 @@ export default function LandingPage({ onNavigate, pwa }) {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
-
-  async function handleDesktopInstallClick() {
-    setMobileMenuOpen(false);
-    if (pwa.isInstalled) {
-      setShowInstallModal(true);
-      return;
-    }
-    if (pwa.canPromptNative) {
-      const outcome = await pwa.promptInstall();
-      if (outcome === 'manual') {
-        setShowInstallModal(true);
-      }
-      return;
-    }
-    setShowInstallModal(true);
-  }
-
-  const installLabel = pwa.isInstalled
-    ? 'Installed'
-    : pwa.platform.isIOS || pwa.platform.isAndroid
-    ? 'Install app'
-    : 'Add to Desktop';
 
   return (
     <div className="lp">
@@ -298,20 +272,6 @@ export default function LandingPage({ onNavigate, pwa }) {
           </nav>
 
           <div className="lp-nav-actions">
-            <button
-              type="button"
-              className={`lp-nav-install ${pwa.isInstalled ? 'is-installed' : ''}`}
-              onClick={handleDesktopInstallClick}
-              disabled={pwa.installing}
-            >
-              {pwa.isInstalled ? (
-                <CheckCircle2 size={14} aria-hidden="true" />
-              ) : (
-                <MonitorDown size={14} aria-hidden="true" />
-              )}
-              <span>{pwa.installing ? 'Installing...' : installLabel}</span>
-            </button>
-
             <button
               type="button"
               className="lp-nav-signin"
@@ -349,14 +309,6 @@ export default function LandingPage({ onNavigate, pwa }) {
               <a href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</a>
             </nav>
             <div className="lp-mobile-actions">
-              <button
-                type="button"
-                className="lp-btn lp-btn-ghost lp-btn-block"
-                onClick={handleDesktopInstallClick}
-              >
-                <MonitorDown size={16} aria-hidden="true" />
-                <span>{installLabel}</span>
-              </button>
               <button
                 type="button"
                 className="lp-btn lp-btn-ghost lp-btn-block"
@@ -419,15 +371,6 @@ export default function LandingPage({ onNavigate, pwa }) {
                   onClick={() => onNavigate('/login')}
                 >
                   Sign in
-                </button>
-
-                <button
-                  type="button"
-                  className="lp-btn lp-btn-subtle"
-                  onClick={handleDesktopInstallClick}
-                >
-                  <MonitorDown size={16} aria-hidden="true" />
-                  <span>{installLabel}</span>
                 </button>
               </div>
 
@@ -830,8 +773,7 @@ export default function LandingPage({ onNavigate, pwa }) {
                   Try it in your <em>next lecture.</em>
                 </h2>
                 <p>
-                  Create an account in two minutes, or add AttendLoop straight to your desktop so
-                  it is ready before class starts.
+                  Create an account in two minutes and start taking QR attendance free for 30 days.
                 </p>
               </div>
               <div className="lp-cta-actions">
@@ -846,10 +788,9 @@ export default function LandingPage({ onNavigate, pwa }) {
                 <button
                   type="button"
                   className="lp-btn lp-btn-outline-light"
-                  onClick={handleDesktopInstallClick}
+                  onClick={() => onNavigate('/login')}
                 >
-                  <MonitorDown size={16} aria-hidden="true" />
-                  <span>{installLabel}</span>
+                  Sign in
                 </button>
               </div>
             </div>
@@ -914,12 +855,6 @@ export default function LandingPage({ onNavigate, pwa }) {
           </div>
         </div>
       </footer>
-
-      <InstallAppModal
-        open={showInstallModal}
-        onClose={() => setShowInstallModal(false)}
-        pwa={pwa}
-      />
     </div>
   );
 }

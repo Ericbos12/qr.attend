@@ -4784,15 +4784,6 @@ textarea:focus-visible {
   background: rgba(10, 10, 10, 0.035);
 }
 
-.lp-btn-subtle {
-  background: rgba(10, 10, 10, 0.045);
-  color: var(--lp-ink);
-}
-
-.lp-btn-subtle:hover {
-  background: rgba(10, 10, 10, 0.085);
-}
-
 .lp-btn-light {
   background: #ffffff;
   color: var(--lp-ink);
@@ -4875,33 +4866,6 @@ textarea:focus-visible {
   align-items: center;
   gap: 8px;
   margin-left: auto;
-}
-
-.lp-nav-install {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--lp-border-strong);
-  background: var(--lp-bg);
-  color: var(--lp-ink);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-
-.lp-nav-install:hover:not(:disabled) {
-  background: rgba(10, 10, 10, 0.04);
-}
-
-.lp-nav-install.is-installed {
-  color: var(--lp-green-ink);
-  background: var(--lp-green-tint);
-  border-color: rgba(23, 201, 100, 0.25);
 }
 
 .lp-nav-toggle {

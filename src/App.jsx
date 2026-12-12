@@ -247,7 +247,7 @@ function AppContent() {
       path === '/forgot-password';
 
     if (!isAuthRoute) {
-      return <LandingPage onNavigate={navigate} pwa={pwa} />;
+      return <LandingPage onNavigate={navigate} />;
     }
 
     const initialMode =
@@ -261,7 +261,6 @@ function AppContent() {
       <LoginView
         initialMode={initialMode}
         onNavigate={navigate}
-        pwa={pwa}
         onAuthenticated={(t, opts = {}) => {
           setTeacher(t);
           if (opts.isNewAccount && !t?.isOwner) {

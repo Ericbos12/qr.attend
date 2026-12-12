@@ -10,7 +10,6 @@ import {
   EyeOff,
   Globe,
   MapPin,
-  MonitorDown,
   QrCode,
   ShieldCheck,
 } from 'lucide-react';
@@ -18,7 +17,6 @@ import { api } from '../api';
 import { evaluatePassword } from '../passwordPolicy';
 import { EASE_OUT, PresenceCollapse, SPRING_MICRO, SPRING_SNAPPY } from '../motion';
 import BrandLogo from './BrandLogo';
-import InstallAppModal from './InstallAppModal';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
 import TermsModal from './TermsModal';
 
@@ -440,9 +438,8 @@ function OtpPinBoxes({
   );
 }
 
-export default function LoginView({ onAuthenticated, initialMode = 'login', onNavigate, pwa }) {
+export default function LoginView({ onAuthenticated, initialMode = 'login', onNavigate }) {
   const [mode, setMode] = useState(initialMode); // 'login' | 'register' | 'verify-signup' | 'forgot' | 'verify-reset' | 'reset'
-  const [showInstallModal, setShowInstallModal] = useState(false);
 
   useEffect(() => {
     setMode(initialMode);
@@ -572,22 +569,6 @@ export default function LoginView({ onAuthenticated, initialMode = 'login', onNa
       else if (nextMode === 'register') onNavigate('/signup');
       else if (nextMode === 'forgot') onNavigate('/forgot-password');
     }
-  }
-
-  async function handleDesktopInstallClick() {
-    if (!pwa) return;
-    if (pwa.isInstalled) {
-      setShowInstallModal(true);
-      return;
-    }
-    if (pwa.canPromptNative) {
-      const outcome = await pwa.promptInstall();
-      if (outcome === 'manual') {
-        setShowInstallModal(true);
-      }
-      return;
-    }
-    setShowInstallModal(true);
   }
 
   async function handleAuthSubmit(e) {
@@ -832,18 +813,6 @@ export default function LoginView({ onAuthenticated, initialMode = 'login', onNa
             >
               <ArrowLeft size={14} strokeWidth={1.9} aria-hidden="true" />
               <span>Home</span>
-            </button>
-          )}
-
-          {pwa && !pwa.isInstalled && (
-            <button
-              type="button"
-              className="auth-wati-pill"
-              onClick={handleDesktopInstallClick}
-              disabled={pwa.installing}
-            >
-              <MonitorDown size={14} strokeWidth={1.9} aria-hidden="true" />
-              <span>{pwa.platform.isIOS || pwa.platform.isAndroid ? 'Install app' : 'Add to Desktop'}</span>
             </button>
           )}
 
@@ -1742,13 +1711,6 @@ export default function LoginView({ onAuthenticated, initialMode = 'login', onNa
 
       <PrivacyPolicyModal open={showPrivacy} onClose={() => setShowPrivacy(false)} />
       <TermsModal open={showTerms} onClose={() => setShowTerms(false)} />
-      {pwa && (
-        <InstallAppModal
-          open={showInstallModal}
-          onClose={() => setShowInstallModal(false)}
-          pwa={pwa}
-        />
-      )}
     </div>
   );
 }
