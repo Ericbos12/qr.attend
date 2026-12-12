@@ -1,160 +1,205 @@
 (() => {
-  // Mobile menu toggle
-  const menuBtn = document.getElementById('menu-toggle');
-  const drawer = document.getElementById('mobile-drawer');
-  if (menuBtn && drawer) {
-    menuBtn.addEventListener('click', () => {
-      const open = drawer.classList.toggle('is-open');
-      menuBtn.setAttribute('aria-expanded', String(open));
+  // 1. Products dropdown in floating pill navbar
+  const dropdownWrap = document.getElementById('products-dropdown');
+  const dropdownBtn = document.getElementById('products-dropdown-btn');
+  if (dropdownWrap && dropdownBtn) {
+    dropdownBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = dropdownWrap.classList.toggle('is-open');
+      dropdownBtn.setAttribute('aria-expanded', String(open));
     });
-    drawer.querySelectorAll('a').forEach((link) => {
+    document.addEventListener('click', (e) => {
+      if (!dropdownWrap.contains(e.target)) {
+        dropdownWrap.classList.remove('is-open');
+        dropdownBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  // 2. Mobile menu drawer
+  const mobileBtn = document.getElementById('mobile-menu-btn');
+  const mobilePanel = document.getElementById('mobile-menu-panel');
+  if (mobileBtn && mobilePanel) {
+    mobileBtn.addEventListener('click', () => {
+      const open = mobilePanel.classList.toggle('is-open');
+      mobileBtn.setAttribute('aria-expanded', String(open));
+    });
+    mobilePanel.querySelectorAll('a').forEach((link) => {
       link.addEventListener('click', () => {
-        drawer.classList.remove('is-open');
-        menuBtn.setAttribute('aria-expanded', 'false');
+        mobilePanel.classList.remove('is-open');
+        mobileBtn.setAttribute('aria-expanded', 'false');
       });
     });
   }
 
-  // Scroll reveal
-  const revealEls = document.querySelectorAll('.reveal');
-  if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.12 }
-    );
-    revealEls.forEach((el) => observer.observe(el));
-  } else {
-    revealEls.forEach((el) => el.classList.add('is-visible'));
-  }
+  // 3. Semi-circular SVG segmented tick gauges
+  function renderTickGauge(svgEl, percent) {
+    if (!svgEl) return;
+    const totalTicks = 28;
+    const filledTicks = Math.round((Math.max(0, Math.min(100, percent)) / 100) * totalTicks);
+    const cx = 90;
+    const cy = 90;
+    const rInner = 64;
+    const rOuter = 78;
 
-  // Interactive AttendLoop Live Preview (simulated rotating QR + live check-ins)
-  const qrGrid = document.getElementById('qr-grid');
-  const qrTokenEl = document.getElementById('qr-token');
-  const timerEl = document.getElementById('qr-timer');
-  const meterFill = document.getElementById('rotation-fill');
-  const countEl = document.getElementById('present-count');
-  const feedList = document.getElementById('feed-list');
-
-  const FINDER_SET = new Set([
-    0, 1, 2, 9, 11, 18, 19, 20,
-    6, 7, 8, 15, 17, 24, 25, 26,
-    54, 55, 56, 63, 65, 72, 73, 74,
-  ]);
-  const FINDER_CENTER = new Set([10, 16, 64]);
-
-  const SAMPLE_STUDENTS = [
-    { name: 'Ama Mensah', id: 'CS-20418' },
-    { name: 'Daniel Osei', id: 'CS-20429' },
-    { name: 'Zainab Bello', id: 'CS-20451' },
-    { name: 'Kwame Boateng', id: 'CS-20463' },
-    { name: 'Chidinma Okafor', id: 'CS-20477' },
-    { name: 'Samuel Adjei', id: 'CS-20492' },
-    { name: 'Nadia Suleiman', id: 'CS-20504' },
-  ];
-
-  function randomToken() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let out = 'AL-';
-    for (let i = 0; i < 6; i++) {
-      out += chars[Math.floor(Math.random() * chars.length)];
+    let markup = '';
+    for (let i = 0; i < totalTicks; i++) {
+      const angle = Math.PI + (i / (totalTicks - 1)) * Math.PI;
+      const x1 = (cx + Math.cos(angle) * rInner).toFixed(2);
+      const y1 = (cy + Math.sin(angle) * rInner).toFixed(2);
+      const x2 = (cx + Math.cos(angle) * rOuter).toFixed(2);
+      const y2 = (cy + Math.sin(angle) * rOuter).toFixed(2);
+      const color = i < filledTicks ? '#059669' : '#e5e5e5';
+      markup += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="3.2" stroke-linecap="round" />`;
     }
-    return out;
+    svgEl.innerHTML = markup;
   }
 
-  if (qrGrid) {
-    const cells = [];
-    for (let i = 0; i < 81; i++) {
-      const cell = document.createElement('span');
-      cell.className = 'qr-cell';
-      qrGrid.appendChild(cell);
-      cells.push(cell);
-    }
+  const gaugeLeft = document.getElementById('gauge-left');
+  const gaugeRight = document.getElementById('gauge-right');
 
-    function renderQrPattern() {
-      cells.forEach((cell, idx) => {
-        cell.classList.remove('is-on', 'is-accent');
-        if (FINDER_SET.has(idx)) {
-          cell.classList.add('is-on');
-        } else if (FINDER_CENTER.has(idx)) {
-          cell.classList.add('is-accent');
-        } else if (Math.random() > 0.46) {
-          cell.classList.add(Math.random() > 0.84 ? 'is-accent' : 'is-on');
-        }
-      });
-      if (qrTokenEl) qrTokenEl.textContent = randomToken();
-    }
+  const GAUGE_STATES = {
+    left: {
+      present: { kpi: '2,480', delta: '+18% verified', period: 'this week', pct: 96, sub: 'on-time rate' },
+      sessions: { kpi: '64', delta: '100% exported', period: 'this month', pct: 88, sub: 'avg attendance' },
+    },
+    right: {
+      security: { kpi: '0', delta: 'proxy check-ins', period: 'live QR', pct: 99, sub: 'QR verified' },
+      speed: { kpi: '3.4s', delta: 'avg phone scan', period: 'no app needed', pct: 94, sub: 'check-in speed' },
+    },
+  };
 
-    renderQrPattern();
+  renderTickGauge(gaugeLeft, GAUGE_STATES.left.present.pct);
+  renderTickGauge(gaugeRight, GAUGE_STATES.right.security.pct);
 
-    const DURATION_MS = 10000;
-    let elapsed = 0;
-    const STEP_MS = 200;
+  document.querySelectorAll('.seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const side = btn.dataset.gauge;
+      const mode = btn.dataset.mode;
+      const data = GAUGE_STATES[side]?.[mode];
+      if (!data) return;
 
-    setInterval(() => {
-      elapsed += STEP_MS;
-      if (elapsed >= DURATION_MS) {
-        elapsed = 0;
-        renderQrPattern();
-      }
-      const remaining = Math.ceil((DURATION_MS - elapsed) / 1000);
-      if (timerEl) timerEl.textContent = `${remaining}s`;
-      if (meterFill) {
-        meterFill.style.width = `${Math.max(0, 100 - (elapsed / DURATION_MS) * 100)}%`;
-      }
-    }, STEP_MS);
+      btn.parentElement.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('is-active'));
+      btn.classList.add('is-active');
+
+      const kpiEl = document.getElementById(`${side}-kpi`);
+      const deltaEl = document.getElementById(`${side}-delta`);
+      const periodEl = document.getElementById(`${side}-period`);
+      const pctEl = document.getElementById(`${side}-pct`);
+      const subEl = document.getElementById(`${side}-sub`);
+
+      if (kpiEl) kpiEl.textContent = data.kpi;
+      if (deltaEl) deltaEl.textContent = data.delta;
+      if (periodEl) periodEl.textContent = data.period;
+      if (pctEl) pctEl.textContent = `${data.pct}%`;
+      if (subEl) subEl.textContent = data.sub;
+
+      renderTickGauge(side === 'left' ? gaugeLeft : gaugeRight, data.pct);
+    });
+  });
+
+  // 4. Center Hero Mini-Form -> launch AttendLoop or prefill Contact form
+  const miniForm = document.getElementById('hero-mini-form');
+  const miniNeed = document.getElementById('mini-need');
+  const miniSubmitBtn = document.getElementById('mini-submit-btn');
+
+  if (miniNeed && miniSubmitBtn) {
+    const syncBtnLabel = () => {
+      miniSubmitBtn.textContent =
+        miniNeed.value === 'AttendLoop for my classes' ? 'Open AttendLoop' : 'Request quote';
+    };
+    miniNeed.addEventListener('change', syncBtnLabel);
+    syncBtnLabel();
   }
 
-  if (feedList && countEl) {
-    let presentCount = 46;
-    let studentIdx = 2;
-
-    setInterval(() => {
-      const s = SAMPLE_STUDENTS[studentIdx % SAMPLE_STUDENTS.length];
-      studentIdx += 1;
-      presentCount = presentCount >= 62 ? 46 : presentCount + 1;
-      countEl.textContent = `${presentCount} checked in`;
-
-      const row = document.createElement('div');
-      row.className = 'feed-row';
-      row.innerHTML = `
-        <div>
-          <span class="feed-name">${s.name}</span>
-          <span class="feed-id mono"> · ${s.id}</span>
-        </div>
-        <span class="feed-status">Verified</span>
-      `;
-      feedList.prepend(row);
-      while (feedList.children.length > 3) {
-        feedList.lastElementChild.remove();
+  if (miniForm && miniNeed) {
+    miniForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (miniNeed.value === 'AttendLoop for my classes') {
+        window.open('https://attend.ricloop.site', '_blank', 'noopener,noreferrer');
+        return;
       }
-    }, 3600);
+      const timeline = document.getElementById('mini-timeline')?.value || '';
+      const courses = document.getElementById('mini-courses')?.value || '';
+      const users = document.getElementById('mini-users')?.value || '';
+      const subjectEl = document.getElementById('contact-subject');
+      const msgEl = document.getElementById('contact-message');
+      if (subjectEl) subjectEl.value = miniNeed.value;
+      if (msgEl) {
+        msgEl.value = `Hi Ricloop team,\n\nI'm interested in: ${miniNeed.value}\nTimeline: ${timeline}\nEstimated scope: ${courses} courses/pages, ~${users} users.\n`;
+      }
+      document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
+      document.getElementById('contact-name')?.focus();
+    });
   }
 
-  // Copy contact email
+  // 5. Dark Contact Form (mailto + feedback)
+  const contactForm = document.getElementById('contact-form');
+  const contactStatus = document.getElementById('contact-status');
+  if (contactForm) {
+    contactForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('contact-name')?.value.trim() || '';
+      const email = document.getElementById('contact-email')?.value.trim() || '';
+      const org = document.getElementById('contact-org')?.value.trim() || '';
+      const subject = document.getElementById('contact-subject')?.value.trim() || 'Ricloop Inquiry';
+      const message = document.getElementById('contact-message')?.value.trim() || '';
+
+      const body = [
+        `Name: ${name}`,
+        `Email: ${email}`,
+        org ? `Organization: ${org}` : null,
+        '',
+        message,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const mailto = `mailto:hello@ricloop.site?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      window.location.href = mailto;
+
+      if (contactStatus) {
+        contactStatus.textContent = 'Opening your email app addressed to hello@ricloop.site…';
+      }
+    });
+  }
+
+  // 6. Copy email button
   const copyBtn = document.getElementById('copy-email-btn');
   if (copyBtn) {
     copyBtn.addEventListener('click', async () => {
-      const email = 'hello@ricloop.site';
       try {
-        await navigator.clipboard.writeText(email);
+        await navigator.clipboard.writeText('hello@ricloop.site');
         copyBtn.textContent = 'Copied!';
       } catch {
-        copyBtn.textContent = email;
+        copyBtn.textContent = 'hello@ricloop.site';
       }
       setTimeout(() => {
-        copyBtn.textContent = 'Copy';
+        copyBtn.textContent = 'Copy email';
       }, 2000);
     });
   }
 
-  // Dynamic footer year
+  // 7. Scroll reveal
+  const revealEls = document.querySelectorAll('.reveal');
+  if ('IntersectionObserver' in window) {
+    const obs = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            obs.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.1 }
+    );
+    revealEls.forEach((el) => obs.observe(el));
+  } else {
+    revealEls.forEach((el) => el.classList.add('is-visible'));
+  }
+
+  // 8. Footer year
   const yearEl = document.getElementById('year');
   if (yearEl) {
     yearEl.textContent = String(new Date().getFullYear());
