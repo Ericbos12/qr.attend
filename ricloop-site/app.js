@@ -61,7 +61,7 @@
 
         if (note) {
           note.classList.remove('is-error');
-          note.textContent = "Thanks! Your inquiry has been received—we'll get back to you soon.";
+          note.textContent = "Thanks! Your inquiry has been received. We'll get back to you soon.";
         }
         form.reset();
       } catch (err) {

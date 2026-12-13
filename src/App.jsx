@@ -287,6 +287,7 @@ function AppContent() {
       <BillingView
         onboarding
         teacher={teacher}
+        pwa={pwa}
         onTeacherUpdated={(updatedTeacher) => {
           setTeacher(updatedTeacher);
         }}

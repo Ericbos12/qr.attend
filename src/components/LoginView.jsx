@@ -3,15 +3,10 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
   Check,
-  CheckCircle2,
   ChevronDown,
-  Download,
   Eye,
   EyeOff,
   Globe,
-  MapPin,
-  QrCode,
-  ShieldCheck,
 } from 'lucide-react';
 import { api } from '../api';
 import { evaluatePassword } from '../passwordPolicy';
@@ -472,50 +467,6 @@ export default function LoginView({ onAuthenticated, initialMode = 'login', onNa
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
-  const [introState, setIntroState] = useState(() => {
-    try {
-      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-      if (reduced || sessionStorage.getItem('attendqr_intro_played') === '1') {
-        return 'done';
-      }
-      sessionStorage.setItem('attendqr_intro_played', '1');
-      return 'playing';
-    } catch {
-      return 'done';
-    }
-  });
-  const heroExpandRef = useRef(null);
-
-  useEffect(() => {
-    if (introState !== 'playing') return;
-    const t1 = setTimeout(() => setIntroState('exiting'), 720);
-    const t2 = setTimeout(() => setIntroState('done'), 1180);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
-  }, [introState]);
-
-  // Passive rAF Shrinking Hero scroll driver (0 -> 1, zero React re-renders)
-  useEffect(() => {
-    const el = heroExpandRef.current;
-    if (!el) return;
-    let rafId = 0;
-    const update = () => {
-      rafId = 0;
-      const progress = Math.max(0, Math.min(1, window.scrollY / 360));
-      el.style.setProperty('--hero-shrink', progress.toFixed(4));
-    };
-    const onScroll = () => {
-      if (!rafId) rafId = window.requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, [mode]);
 
   const t = COPY[lang] || COPY.en;
   const activeLang = LANGUAGES.find((l) => l.code === lang) || LANGUAGES[0];
@@ -738,7 +689,6 @@ export default function LoginView({ onAuthenticated, initialMode = 'login', onNa
 
   const isRegister = mode === 'register';
   const isLogin = mode === 'login';
-  const showSplitLanding = isLogin || isRegister;
   const isVerifySignup = mode === 'verify-signup';
   const isVerifyReset = mode === 'verify-reset';
 
@@ -751,44 +701,36 @@ export default function LoginView({ onAuthenticated, initialMode = 'login', onNa
       ? '#d97706'
       : '#dc2626';
 
-  const badgeIcons = [QrCode, ShieldCheck, MapPin, Download];
   const prefersReduced = useReducedMotion();
 
-  return (
-    <div className={`auth-wati-page ${showSplitLanding ? 'is-signup' : 'is-centered'}`}>
-      {/* Cinematic Animated Logo Reveal Intro Curtain (plays once per browser session) */}
-      <AnimatePresence>
-        {introState !== 'done' && (
-          <motion.div
-            className="logo-intro-curtain"
-            aria-hidden="true"
-            initial={{ opacity: 1, scale: 1 }}
-            animate={
-              introState === 'exiting'
-                ? { opacity: 0, scale: prefersReduced ? 1 : 1.05 }
-                : { opacity: 1, scale: 1 }
-            }
-            exit={{ opacity: 0, scale: prefersReduced ? 1 : 1.05 }}
-            transition={{ duration: 0.36, ease: EASE_OUT }}
-            style={{ pointerEvents: introState === 'exiting' ? 'none' : 'auto' }}
-          >
-            <div className="logo-intro-center">
-              <BrandLogo size={54} animated />
-              <motion.div
-                className="logo-intro-tagline"
-                initial={prefersReduced ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.36, delay: 0.24, ease: EASE_OUT }}
-              >
-                Verified classroom attendance
-              </motion.div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+  const cardTitle = isRegister
+    ? t.signupTitle
+    : isLogin
+    ? t.loginTitle
+    : isVerifySignup
+    ? t.verifyEmailTitle
+    : mode === 'forgot'
+    ? t.forgotTitle
+    : isVerifyReset
+    ? t.verifyResetTitle
+    : t.resetTitle;
 
-      {/* Clean top bar with AttendQR logo & Language selector pill */}
-      <header className="auth-wati-topbar minimal-reveal" style={{ '--reveal-delay': '40ms' }}>
+  const cardSubtitle = isRegister
+    ? t.signupSubtitle
+    : isLogin
+    ? t.loginSubtitle
+    : isVerifySignup
+    ? t.verifyEmailSubtitle(email)
+    : mode === 'forgot'
+    ? t.forgotSubtitle
+    : isVerifyReset
+    ? t.verifyResetSubtitle
+    : t.resetSubtitle;
+
+  return (
+    <div className="auth-wati-page is-centered">
+      {/* Clean top bar with AttendLoop logo, Home link & Language selector */}
+      <header className="auth-wati-topbar">
         <a
           href="/"
           className="auth-wati-logo-link"
@@ -875,124 +817,41 @@ export default function LoginView({ onAuthenticated, initialMode = 'login', onNa
         </div>
       </header>
 
-      <main className={`auth-wati-main ${showSplitLanding ? 'is-split' : 'is-single'}`}>
-        {/* PUBLIC HOME (LOGIN & SIGN UP) — 2-column split so visitors & reviewers clearly see what AttendQR does without logging in */}
-        {showSplitLanding ? (
-          <div style={{ width: '100%' }}>
-          <div ref={heroExpandRef} className="auth-split-grid hero-expand-reveal hero-shrink-target">
-            {/* Compact mobile intro so first-time mobile visitors immediately know what AttendQR is */}
-            <div className="auth-mobile-about minimal-reveal" style={{ '--reveal-delay': '80ms' }}>
-              <span className="auth-about-eyebrow">{t.mobileAboutEyebrow}</span>
-              <h1 className="auth-mobile-about-title">
-                <span className="typo-reveal-line">
-                  <span className="typo-reveal-inner" style={{ '--reveal-delay': '110ms' }}>
-                    {t.heroTitleLine1}
-                  </span>
-                </span>{' '}
-                <span className="typo-reveal-line">
-                  <span className="typo-reveal-inner auth-hero-accent" style={{ '--reveal-delay': '190ms' }}>
-                    {t.heroTitleAccent}
-                  </span>
-                </span>
-              </h1>
-              <p className="auth-mobile-about-text">{t.mobileAboutText}</p>
-            </div>
-
-            {/* Desktop left column (and mobile full overview below card) */}
-            <section className="auth-split-hero" aria-label={t.aboutEyebrow}>
-              <span className="auth-about-eyebrow minimal-reveal" style={{ '--reveal-delay': '60ms' }}>
-                {t.aboutEyebrow}
-              </span>
-              <h1 className="auth-hero-title">
-                <span className="typo-reveal-line">
-                  <span className="typo-reveal-inner" style={{ '--reveal-delay': '110ms' }}>
-                    {t.heroTitleLine1}
-                  </span>
-                </span>
-                <span className="typo-reveal-line">
-                  <span className="typo-reveal-inner auth-hero-accent" style={{ '--reveal-delay': '210ms' }}>
-                    {t.heroTitleAccent}
-                  </span>
-                </span>
-              </h1>
-              <p className="auth-hero-lead minimal-reveal" style={{ '--reveal-delay': '280ms' }}>
-                {t.heroLead}
-              </p>
-
-              <ul className="auth-hero-list">
-                {t.highlights.map((item, idx) => (
-                  <li
-                    key={item.bold}
-                    className="auth-hero-item minimal-reveal"
-                    style={{ '--reveal-delay': `${320 + idx * 55}ms` }}
-                  >
-                    <span className="auth-hero-check" aria-hidden="true">
-                      <CheckCircle2 size={20} strokeWidth={2.2} />
-                    </span>
-                    <span>
-                      <strong>{item.bold}</strong> {item.text}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="auth-hero-callout minimal-reveal" style={{ '--reveal-delay': '520ms' }}>
-                <p className="auth-hero-callout-quote">
-                  <strong>{t.howItWorksBold}</strong> {t.howItWorksText}
-                </p>
-                <span className="auth-hero-callout-meta">{t.calloutMeta}</span>
-              </div>
-
-              <div className="auth-hero-trust minimal-reveal" style={{ '--reveal-delay': '580ms' }}>
-                <p className="auth-hero-trust-label">{t.trustLabel}</p>
-                <div className="auth-hero-badges">
-                  {t.badges.map((label, idx) => {
-                    const Icon = badgeIcons[idx] || QrCode;
-                    return (
-                      <span key={label} className="auth-hero-badge">
-                        <Icon size={14} strokeWidth={2} aria-hidden="true" />
-                        {label}
-                      </span>
-                    );
-                  })}
+      <main className="auth-wati-main is-single">
+        <div className="auth-single-wrap">
+          <motion.section
+            className="auth-wati-card auth-login-card"
+            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: EASE_OUT }}
+            aria-label={cardTitle}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={mode}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: EASE_OUT }}
+              >
+                <div className="auth-card-head">
+                  <h1 className="auth-card-title">{cardTitle}</h1>
+                  <p className="auth-card-subtitle">{cardSubtitle}</p>
                 </div>
-              </div>
-            </section>
 
-            {/* Right column: Clean White Login or Sign-Up Card */}
-            <section
-              className="auth-wati-card auth-signup-card minimal-reveal"
-              style={{ '--reveal-delay': '180ms' }}
-              aria-label={isRegister ? t.signupTitle : t.loginTitle}
-            >
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={mode}
-                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                  transition={{ duration: 0.18, ease: EASE_OUT }}
-                >
-                  <div className="auth-card-head">
-                    <h2 className="auth-card-title">{isRegister ? t.signupTitle : t.loginTitle}</h2>
-                    <p className="auth-card-subtitle">
-                      {isRegister ? t.signupSubtitle : t.loginSubtitle}
-                    </p>
+                <PresenceCollapse show={Boolean(info)}>
+                  <div className="alert alert-info auth-wati-alert" role="status" aria-live="polite">
+                    {info}
                   </div>
+                </PresenceCollapse>
+                <PresenceCollapse show={Boolean(error)}>
+                  <div className="alert alert-error auth-wati-alert" role="alert">
+                    {error}
+                  </div>
+                </PresenceCollapse>
 
-                  <PresenceCollapse show={Boolean(info)}>
-                    <div className="alert alert-info auth-wati-alert" role="status" aria-live="polite">
-                      {info}
-                    </div>
-                  </PresenceCollapse>
-                  <PresenceCollapse show={Boolean(error)}>
-                    <div className="alert alert-error auth-wati-alert" role="alert">
-                      {error}
-                    </div>
-                  </PresenceCollapse>
-
-              {isRegister ? (
-                <>
+                {isRegister ? (
+                  <>
                   <form onSubmit={handleAuthSubmit} className="auth-wati-form" autoComplete="on">
                     <div className="auth-name-row">
                       <div className="auth-field">
@@ -1169,7 +1028,7 @@ export default function LoginView({ onAuthenticated, initialMode = 'login', onNa
                     </button>
                   </p>
                 </>
-              ) : (
+              ) : isLogin ? (
                 <>
                   <form onSubmit={handleAuthSubmit} className="auth-wati-form" autoComplete="on">
                     <div className="auth-field">
@@ -1258,90 +1117,7 @@ export default function LoginView({ onAuthenticated, initialMode = 'login', onNa
                     </button>
                   </p>
                 </>
-              )}
-                </motion.div>
-              </AnimatePresence>
-            </section>
-          </div>
-
-          <footer className="auth-wati-footer" style={{ marginTop: 28 }}>
-            <a href="/privacy" className="auth-footer-link">
-              {t.privacyPolicy}
-            </a>
-            <a href="/terms" className="auth-footer-link">
-              {t.termsOfService}
-            </a>
-            <span className="auth-footer-copy" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <a
-                href="https://ricloop.site"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="auth-footer-link"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                aria-label="Ricloop"
-              >
-                <img
-                  src="/ricloop-logo.png"
-                  alt="Ricloop"
-                  width={16}
-                  height={16}
-                  style={{ display: 'block', objectFit: 'contain' }}
-                />
-                <span>{t.copyright}</span>
-              </a>
-            </span>
-          </footer>
-          </div>
-        ) : (
-          /* VERIFY EMAIL, FORGOT PASSWORD & RESET VIEWS — Clean centered card */
-          <div className="auth-single-wrap">
-            <motion.section
-              className="auth-wati-card auth-login-card"
-              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 0.24, ease: EASE_OUT }}
-            >
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={mode}
-                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                  transition={{ duration: 0.18, ease: EASE_OUT }}
-                >
-                  <div className="auth-card-head">
-                    <h1 className="auth-card-title">
-                      {isVerifySignup
-                        ? t.verifyEmailTitle
-                        : mode === 'forgot'
-                        ? t.forgotTitle
-                        : isVerifyReset
-                        ? t.verifyResetTitle
-                        : t.resetTitle}
-                    </h1>
-                    <p className="auth-card-subtitle">
-                      {isVerifySignup
-                        ? t.verifyEmailSubtitle(email)
-                        : mode === 'forgot'
-                        ? t.forgotSubtitle
-                        : isVerifyReset
-                        ? t.verifyResetSubtitle
-                        : t.resetSubtitle}
-                    </p>
-                  </div>
-
-                  <PresenceCollapse show={Boolean(info)}>
-                    <div className="alert alert-info auth-wati-alert" role="status" aria-live="polite">
-                      {info}
-                    </div>
-                  </PresenceCollapse>
-                  <PresenceCollapse show={Boolean(error)}>
-                    <div className="alert alert-error auth-wati-alert" role="alert">
-                      {error}
-                    </div>
-                  </PresenceCollapse>
-
-              {isVerifySignup ? (
+              ) : isVerifySignup ? (
                 <div className="otp-step-wrap">
                   <div className="auth-field">
                     <label
@@ -1706,7 +1482,6 @@ export default function LoginView({ onAuthenticated, initialMode = 'login', onNa
             </span>
             </footer>
           </div>
-        )}
       </main>
 
       <PrivacyPolicyModal open={showPrivacy} onClose={() => setShowPrivacy(false)} />

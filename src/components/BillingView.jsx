@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Check, LogOut, RefreshCw } from 'lucide-react';
+import { Check, LogOut, MonitorDown, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import { EASE_OUT, PresenceCollapse, SPRING_MICRO, StaggerGroup, StaggerItem } from '../motion';
 import { useFeedback } from './UiFeedback';
 import BrandLogo from './BrandLogo';
+import InstallAppModal from './InstallAppModal';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
 import TermsModal from './TermsModal';
 
@@ -69,6 +70,7 @@ export default function BillingView({
   onGoToOverview,
   onSelectPlanComplete,
   onLogout,
+  pwa,
 }) {
   const { toast } = useFeedback();
   const prefersReduced = useReducedMotion();
@@ -81,6 +83,7 @@ export default function BillingView({
   const [successMsg, setSuccessMsg] = useState('');
   const [showTerms, setShowTerms] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
+  const [showInstallModal, setShowInstallModal] = useState(false);
   const verifiedOnceRef = useRef(false);
   const mountedRef = useRef(false);
 
@@ -466,6 +469,24 @@ export default function BillingView({
 
   if (onboarding) {
     const firstName = String(teacher?.name || '').trim().split(/\s+/)[0] || '';
+    const handleDesktopInstall = async () => {
+      if (!pwa) return;
+      if (pwa.isInstalled) {
+        setShowInstallModal(true);
+        return;
+      }
+      if (pwa.canPromptNative) {
+        const outcome = await pwa.promptInstall();
+        if (outcome === 'accepted') {
+          toast('AttendLoop added to your device!', 'success');
+        } else if (outcome === 'manual') {
+          setShowInstallModal(true);
+        }
+        return;
+      }
+      setShowInstallModal(true);
+    };
+
     return (
       <div className="billing-onboarding-page">
         <header className="billing-onboarding-topbar">
@@ -473,6 +494,23 @@ export default function BillingView({
           <div className="billing-onboarding-topbar-right">
             {teacher?.email && (
               <span className="billing-onboarding-email desktop-only">{teacher.email}</span>
+            )}
+            {pwa && !pwa.isInstalled && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleDesktopInstall}
+                disabled={pwa.installing}
+              >
+                <MonitorDown size={14} aria-hidden="true" />
+                <span>
+                  {pwa.installing
+                    ? 'Installing...'
+                    : pwa.platform.isIOS || pwa.platform.isAndroid
+                    ? 'Install App'
+                    : 'Add to Desktop'}
+                </span>
+              </button>
             )}
             {onLogout && (
               <button
@@ -520,6 +558,13 @@ export default function BillingView({
 
         <TermsModal open={showTerms} onClose={() => setShowTerms(false)} />
         <PrivacyPolicyModal open={showPrivacy} onClose={() => setShowPrivacy(false)} />
+        {pwa && (
+          <InstallAppModal
+            open={showInstallModal}
+            onClose={() => setShowInstallModal(false)}
+            pwa={pwa}
+          />
+        )}
       </div>
     );
   }
