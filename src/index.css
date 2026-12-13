@@ -4711,7 +4711,10 @@ textarea:focus-visible {
   width: 100%;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: max(24px, env(safe-area-inset-left));
+  padding-right: max(24px, env(safe-area-inset-right));
 }
 
 .lp h1 em,
@@ -4810,6 +4813,7 @@ textarea:focus-visible {
   position: fixed;
   inset: 0 0 auto 0;
   z-index: 40;
+  padding-top: env(safe-area-inset-top);
   border-bottom: 1px solid transparent;
   transition: background-color 0.2s ease, border-color 0.2s ease;
 }
@@ -4887,7 +4891,10 @@ textarea:focus-visible {
 .lp-mobile-menu {
   border-top: 1px solid var(--lp-border);
   background: #ffffff;
-  padding: 12px 24px 24px;
+  padding: 12px max(24px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  max-height: calc(100dvh - var(--lp-nav-h) - env(safe-area-inset-top));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .lp-mobile-menu nav {
@@ -4914,7 +4921,7 @@ textarea:focus-visible {
 /* Hero Section */
 .lp-hero {
   position: relative;
-  padding: calc(var(--lp-nav-h) + 64px) 0 64px;
+  padding: calc(var(--lp-nav-h) + env(safe-area-inset-top) + 64px) 0 64px;
   overflow: hidden;
 }
 
@@ -4953,10 +4960,15 @@ textarea:focus-visible {
   align-items: center;
 }
 
+.lp-hero-copy {
+  min-width: 0;
+}
+
 .lp-chip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
   font-size: 13px;
   font-weight: 600;
   color: var(--lp-green-ink);
@@ -4969,12 +4981,13 @@ textarea:focus-visible {
 .lp-chip-dot {
   width: 7px;
   height: 7px;
+  flex-shrink: 0;
   border-radius: 50%;
   background: var(--lp-green);
 }
 
 .lp-hero h1 {
-  font-size: clamp(36px, 4.4vw, 58px);
+  font-size: clamp(32px, 4.4vw, 58px);
   font-weight: 800;
   letter-spacing: -0.04em;
   line-height: 1.03;
@@ -5006,10 +5019,14 @@ textarea:focus-visible {
 /* Editorial Angled Browser + Overlapping Student Phone Preview */
 .lp-hero-visual {
   position: relative;
+  min-width: 0;
+  width: 100%;
   padding: 0 0 42px 36px;
 }
 
 .lp-browser {
+  width: 100%;
+  max-width: 100%;
   background: #ffffff;
   border: 1px solid var(--lp-border-strong);
   border-radius: 16px;
@@ -5027,11 +5044,13 @@ textarea:focus-visible {
   padding: 10px 14px;
   background: var(--lp-soft);
   border-bottom: 1px solid var(--lp-border);
+  min-width: 0;
 }
 
 .lp-browser-dots {
   display: flex;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .lp-browser-dots span {
@@ -5045,6 +5064,9 @@ textarea:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   padding: 4px 10px;
   border-radius: 999px;
   background: #ffffff;
@@ -5052,6 +5074,15 @@ textarea:focus-visible {
   font-size: 11px;
   color: var(--lp-muted);
   font-family: 'JetBrains Mono', monospace;
+  overflow: hidden;
+}
+
+.lp-browser-url svg {
+  flex-shrink: 0;
+}
+
+.lp-browser-url span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5061,6 +5092,7 @@ textarea:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
   font-size: 11px;
   font-weight: 700;
   color: var(--lp-green-ink);
@@ -5128,7 +5160,9 @@ textarea:focus-visible {
 
 .lp-qr-meta {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   font-size: 11px;
   color: rgba(255, 255, 255, 0.68);
@@ -5137,15 +5171,21 @@ textarea:focus-visible {
 .lp-feed-stage {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .lp-feed-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding-bottom: 10px;
   margin-bottom: 10px;
   border-bottom: 1px solid var(--lp-border);
+}
+
+.lp-feed-head > div {
+  min-width: 0;
 }
 
 .lp-feed-title {
@@ -5182,10 +5222,15 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   padding: 8px 10px;
   border-radius: 9px;
   background: var(--lp-soft);
   border: 1px solid var(--lp-border);
+}
+
+.lp-feed-list li > div {
+  min-width: 0;
 }
 
 .lp-feed-name {
@@ -5914,6 +5959,7 @@ textarea:focus-visible {
 
 .lp-faq-item summary::after {
   content: '+';
+  flex-shrink: 0;
   font-size: 20px;
   font-weight: 400;
   color: var(--lp-muted);
@@ -6016,12 +6062,22 @@ textarea:focus-visible {
 /* Responsive */
 @media (max-width: 1040px) {
   .lp-hero-inner {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 40px;
+  }
+
+  .lp-hero-visual {
+    padding: 0;
   }
 
   .lp-browser {
     transform: none;
+  }
+
+  .lp-phone-card {
+    position: static;
+    width: 100%;
+    margin-top: 12px;
   }
 
   .lp-day {
@@ -6029,7 +6085,7 @@ textarea:focus-visible {
   }
 
   .lp-pricing-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     max-width: 460px;
     margin: 0 auto;
   }
@@ -6048,7 +6104,7 @@ textarea:focus-visible {
   .lp-feature,
   .lp-setup,
   .lp-faq {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 32px;
   }
 
@@ -6056,43 +6112,165 @@ textarea:focus-visible {
     order: 0;
   }
 
-  .lp-hero-visual {
-    padding: 0;
-  }
-
-  .lp-phone-card {
-    position: static;
-    width: 100%;
-    margin-top: 12px;
-  }
-
   .lp-browser-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .lp-ring-card {
+    justify-content: center;
+    padding: 24px 18px;
+    gap: 20px;
+  }
+
+  .lp-compare-wrap {
+    position: relative;
+    overflow: visible;
+  }
+
+  .lp-compare,
+  .lp-compare tbody,
+  .lp-compare tr,
+  .lp-compare tbody th,
+  .lp-compare tbody td {
+    display: block;
+    width: 100%;
+  }
+
+  .lp-compare thead {
+    display: none;
+  }
+
+  .lp-compare tbody tr {
+    padding: 16px;
+    border-bottom: 1px solid var(--lp-border);
+  }
+
+  .lp-compare tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .lp-compare tbody th,
+  .lp-compare tbody td {
+    padding: 0;
+    border-bottom: none;
+  }
+
+  .lp-compare tbody th {
+    font-size: 15px;
+    margin-bottom: 10px;
+  }
+
+  .lp-compare tbody td + td {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--lp-border);
+  }
+
+  .lp-compare tbody td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--lp-muted);
+    margin-bottom: 3px;
   }
 }
 
 @media (max-width: 560px) {
   .lp-wrap {
-    padding: 0 18px;
+    padding-left: max(18px, env(safe-area-inset-left));
+    padding-right: max(18px, env(safe-area-inset-right));
+  }
+
+  .lp-mobile-menu {
+    padding-left: max(18px, env(safe-area-inset-left));
+    padding-right: max(18px, env(safe-area-inset-right));
   }
 
   .lp-hero {
-    padding: calc(var(--lp-nav-h) + 36px) 0 48px;
+    padding: calc(var(--lp-nav-h) + env(safe-area-inset-top) + 28px) 0 48px;
   }
 
   .lp-section {
-    padding: 64px 0;
+    padding: 60px 0;
+  }
+
+  .lp-section-head {
+    margin-bottom: 36px;
   }
 
   .lp-day {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .lp-cta {
     padding: 32px 22px;
   }
 
-  .lp-hero-ctas .lp-btn {
+  .lp-hero-ctas .lp-btn,
+  .lp-cta-actions,
+  .lp-cta-actions .lp-btn {
     width: 100%;
+  }
+
+  .lp-trust-list {
+    justify-content: flex-start;
+    gap: 12px 20px;
+  }
+}
+
+/* Phone landscape orientation tuning */
+@media (max-height: 520px) and (orientation: landscape) {
+  .lp {
+    --lp-nav-h: 54px;
+  }
+
+  .lp-hero {
+    padding: calc(var(--lp-nav-h) + env(safe-area-inset-top) + 20px) 0 40px;
+  }
+
+  .lp-hero-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  .lp-chip {
+    margin-bottom: 12px;
+    font-size: 12px;
+  }
+
+  .lp-hero h1 {
+    font-size: clamp(26px, 3.6vw, 36px);
+    margin-bottom: 12px;
+  }
+
+  .lp-hero-sub {
+    font-size: 14.5px;
+    line-height: 1.5;
+    margin-bottom: 18px;
+  }
+
+  .lp-hero-ctas {
+    margin-bottom: 10px;
+  }
+
+  .lp-browser-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lp-section {
+    padding: 52px 0;
+  }
+}
+
+@media (min-width: 640px) and (max-height: 520px) and (orientation: landscape) {
+  .lp-hero-inner {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 28px;
   }
 }

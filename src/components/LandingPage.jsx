@@ -593,8 +593,8 @@ export default function LandingPage({ onNavigate }) {
                   {COMPARE_ROWS.map((row) => (
                     <tr key={row.task}>
                       <th scope="row">{row.task}</th>
-                      <td>{row.before}</td>
-                      <td>
+                      <td data-label="Paper sheets">{row.before}</td>
+                      <td data-label="AttendLoop">
                         <span className="lp-compare-yes">
                           <Check size={16} aria-hidden="true" />
                           <span>{row.after}</span>

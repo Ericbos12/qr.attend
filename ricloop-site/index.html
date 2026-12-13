@@ -81,19 +81,20 @@
          ================================================================== -->
     <header class="topbar">
       <div class="wrap topbar-inner">
-        <a href="#top" class="logo" aria-label="Ricloop Home">
+        <a href="/" class="logo" aria-label="Ricloop Home">
           <img src="/ricloop-logo-light.png" alt="Ricloop logo" width="30" height="30" />
           <span>Ricloop</span>
         </a>
 
         <nav class="nav" aria-label="Primary navigation">
-          <a href="#product">Product</a>
+          <a href="/home" class="is-active" aria-current="page">Home</a>
+          <a href="/products">Products</a>
           <a href="#services">Website Design</a>
-          <a href="#contact">Contact</a>
+          <a href="/contact">Contact</a>
         </nav>
 
         <div class="topbar-actions">
-          <a href="#contact" class="btn btn-outline btn-sm">Request a Website</a>
+          <a href="/contact?topic=Website+Design" class="btn btn-outline btn-sm">Request a Website</a>
           <a
             href="https://attend.ricloop.site"
             class="btn btn-dark btn-sm"
@@ -117,9 +118,10 @@
       </div>
 
       <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation">
-        <a href="#product">Product (AttendLoop)</a>
+        <a href="/home" class="is-active" aria-current="page">Home</a>
+        <a href="/products">Products</a>
         <a href="#services">Website Design</a>
-        <a href="#contact">Contact</a>
+        <a href="/contact">Contact</a>
       </nav>
     </header>
 
@@ -151,6 +153,9 @@
                 rel="noopener noreferrer"
               >
                 Launch AttendLoop ↗
+              </a>
+              <a href="/products" class="btn btn-outline">
+                Explore Products
               </a>
               <a href="#services" class="btn btn-outline">
                 Website Design Services
@@ -231,14 +236,19 @@
               <p>
                 Built for lecturers, teachers, and tutors who are done with paper sign-in sheets. Start a session, put the rotating QR code on screen, and watch students check in on their phones.
               </p>
-              <a
-                href="https://attend.ricloop.site"
-                class="btn btn-dark"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open AttendLoop ↗
-              </a>
+              <div class="product-actions">
+                <a
+                  href="https://attend.ricloop.site"
+                  class="btn btn-dark"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open AttendLoop ↗
+                </a>
+                <a href="/products" class="btn btn-outline">
+                  View All Products →
+                </a>
+              </div>
             </div>
 
             <div class="feature-points">
@@ -270,7 +280,7 @@
                 Next on our roadmap: a school platform where institutions can register their school, organize classes and courses, keep student records, and run daily term work in one place.
               </p>
             </div>
-            <a href="#contact" class="btn btn-outline btn-sm">Get Notified</a>
+            <a href="/contact?topic=School+Management+System+%28Early+Interest%29" class="btn btn-outline btn-sm">Get Notified</a>
           </div>
         </div>
       </section>
@@ -318,6 +328,11 @@
               </p>
             </article>
           </div>
+
+          <div class="section-actions">
+            <a href="/contact?topic=Website+Design" class="btn btn-emerald">Request a Website</a>
+            <a href="/products" class="btn btn-outline">See Ricloop Products</a>
+          </div>
         </div>
       </section>
 
@@ -343,6 +358,12 @@
                 <strong>Live Product:</strong>
                 <a href="https://attend.ricloop.site" target="_blank" rel="noopener noreferrer" style="color: var(--emerald-dark); font-weight: 600;">
                   attend.ricloop.site ↗
+                </a>
+              </div>
+              <div>
+                <strong>Direct Contact Page:</strong>
+                <a href="/contact" style="color: var(--emerald-dark); font-weight: 600;">
+                  ricloop.site/contact →
                 </a>
               </div>
               <!-- EDIT HERE: Uncomment and add your email or phone/WhatsApp once created
@@ -410,8 +431,10 @@
         </div>
 
         <div class="footer-links">
+          <a href="/home">Home</a>
+          <a href="/products">Products</a>
+          <a href="/contact">Contact</a>
           <a href="https://attend.ricloop.site" target="_blank" rel="noopener noreferrer">AttendLoop</a>
-          <a href="#services">Website Design</a>
           <a href="/privacy">Privacy Policy</a>
         </div>
       </div>

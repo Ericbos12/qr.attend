@@ -18,6 +18,18 @@
   // Contact inquiry form — submits privately to /api/contact (Resend serverless function)
   const form = document.getElementById('inquiry-form');
   const note = document.getElementById('form-note');
+  const topicSelect = document.getElementById('f-topic');
+  if (topicSelect && typeof URLSearchParams !== 'undefined') {
+    const topicParam = new URLSearchParams(window.location.search).get('topic');
+    if (topicParam) {
+      const matched = Array.from(topicSelect.options).find(
+        (opt) => opt.value.toLowerCase() === topicParam.toLowerCase()
+      );
+      if (matched) {
+        topicSelect.value = matched.value;
+      }
+    }
+  }
   if (form) {
     const submitBtn = form.querySelector('button[type="submit"]');
     const defaultBtnText = submitBtn ? submitBtn.textContent : 'Send Inquiry';
