@@ -15,56 +15,7 @@
     });
   }
 
-  // Interactive rotating QR preview on homepage hero card
-  const qrGrid = document.getElementById('hero-qr-matrix');
-  const qrTimer = document.getElementById('hero-qr-timer');
-  if (qrGrid) {
-    const baseMatrix = [
-      1, 1, 1, 0, 1, 0, 1, 1, 1,
-      1, 0, 1, 0, 0, 1, 1, 0, 1,
-      1, 1, 1, 1, 0, 0, 1, 1, 1,
-      0, 0, 1, 1, 1, 0, 0, 1, 0,
-      1, 0, 0, 1, 0, 1, 1, 0, 1,
-      0, 1, 1, 0, 1, 1, 0, 1, 0,
-      1, 1, 1, 0, 1, 0, 1, 0, 1,
-      1, 0, 1, 1, 0, 1, 0, 1, 1,
-      1, 1, 1, 0, 1, 0, 1, 1, 0,
-    ];
-
-    const cells = [];
-    for (let i = 0; i < baseMatrix.length; i += 1) {
-      const cell = document.createElement('span');
-      if (baseMatrix[i]) cell.classList.add('is-on');
-      qrGrid.appendChild(cell);
-      cells.push(cell);
-    }
-
-    const reducedMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    if (!reducedMotion) {
-      let countdown = 6;
-      let cycle = 0;
-      window.setInterval(() => {
-        countdown -= 1;
-        if (countdown <= 0) {
-          countdown = 6;
-          cycle = (cycle + 1) % 4;
-          for (let i = 0; i < cells.length; i += 1) {
-            const isDynamic = i > 26 && i < 54 && i % 2 === 1;
-            const active = isDynamic ? (baseMatrix[i] + cycle + i) % 2 === 1 : Boolean(baseMatrix[i]);
-            cells[i].classList.toggle('is-on', active);
-          }
-        }
-        if (qrTimer) {
-          qrTimer.textContent = `Rotates in ${countdown}s`;
-        }
-      }, 1000);
-    }
-  }
-
-  // Pre-select inquiry topic from URL query (?topic=...)
+  // Contact inquiry form — submits privately to /api/contact (Resend serverless function)
   const form = document.getElementById('inquiry-form');
   const note = document.getElementById('form-note');
   const topicSelect = document.getElementById('f-topic');
@@ -79,8 +30,6 @@
       }
     }
   }
-
-  // Contact inquiry form — submits privately to /api/contact (Resend serverless function)
   if (form) {
     const submitBtn = form.querySelector('button[type="submit"]');
     const defaultBtnText = submitBtn ? submitBtn.textContent : 'Send Inquiry';
@@ -90,9 +39,7 @@
       const name = document.getElementById('f-name')?.value.trim() || '';
       const contact = document.getElementById('f-contact')?.value.trim() || '';
       const topic = document.getElementById('f-topic')?.value || 'Ricloop Inquiry';
-      const org = document.getElementById('f-org')?.value.trim() || '';
-      const rawMessage = document.getElementById('f-message')?.value.trim() || '';
-      const message = org ? `Organization / School: ${org}\n\n${rawMessage}` : rawMessage;
+      const message = document.getElementById('f-message')?.value.trim() || '';
       const website = document.getElementById('f-website')?.value || '';
 
       if (note) {
@@ -126,8 +73,7 @@
 
         if (note) {
           note.classList.remove('is-error');
-          note.textContent =
-            "Received! Your inquiry was delivered to Ricloop — expect a direct reply within 24 hours.";
+          note.textContent = "Thanks! Your inquiry has been received. We'll get back to you soon.";
         }
         form.reset();
       } catch (err) {
