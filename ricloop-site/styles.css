@@ -801,6 +801,20 @@ button {
   color: var(--ink);
 }
 
+.footer-founder {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  transition: color 0.16s ease, text-decoration-color 0.16s ease;
+}
+
+.footer-founder:hover {
+  color: var(--emerald-dark);
+  text-decoration-color: var(--emerald);
+}
+
 /* ==========================================================================
    SUBPAGE HERO & EXTENDED PRODUCT / CONTACT COMPONENTS
    ========================================================================== */
