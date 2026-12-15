@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
   BarChart3,
@@ -138,6 +139,7 @@ const QR_MATRIX = [
 function HeroShowcase() {
   const [countdown, setCountdown] = useState(6);
   const [sliceIndex, setSliceIndex] = useState(0);
+  const prefersReduced = useReducedMotion();
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -153,7 +155,13 @@ function HeroShowcase() {
   }, []);
 
   return (
-    <div className="lp-hero-visual" aria-label="AttendLoop projector and student phone preview">
+    <motion.div
+      className="lp-hero-visual"
+      aria-label="AttendLoop projector and student phone preview"
+      initial={prefersReduced ? false : { opacity: 0, scale: 0.88, clipPath: 'inset(22% 22% 22% 22% round 24px)' }}
+      animate={{ opacity: 1, scale: 1, clipPath: 'inset(0% 0% 0% 0% round 16px)' }}
+      transition={{ duration: prefersReduced ? 0.1 : 0.9, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+    >
       {/* Main Browser Frame (angled subtly on desktop like an editorial product shot) */}
       <div className="lp-browser">
         <div className="lp-browser-bar">
@@ -233,13 +241,14 @@ function HeroShowcase() {
           <MapPin size={11} /> 14m from room · Verified
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
 export default function LandingPage({ onNavigate }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const prefersReduced = useReducedMotion();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -339,7 +348,12 @@ export default function LandingPage({ onNavigate }) {
         <section className="lp-hero">
           <div className="lp-hero-grid-bg" aria-hidden="true" />
           <div className="lp-wrap lp-hero-inner">
-            <div className="lp-hero-copy">
+            <motion.div
+              className="lp-hero-copy"
+              initial={prefersReduced ? false : { opacity: 0, x: -24 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: prefersReduced ? 0.1 : 0.65, ease: [0.22, 1, 0.36, 1] }}
+            >
               <span className="lp-chip">
                 <span className="lp-chip-dot" aria-hidden="true" />
                 Built for lecturers and teachers in Ghana
@@ -377,7 +391,7 @@ export default function LandingPage({ onNavigate }) {
               <p className="lp-hero-note">
                 30 days free. No card or Mobile Money required today.
               </p>
-            </div>
+            </motion.div>
 
             <HeroShowcase />
           </div>

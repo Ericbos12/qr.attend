@@ -4951,6 +4951,35 @@ textarea:focus-visible {
   pointer-events: none;
 }
 
+.lp-hero::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  width: 180px;
+  height: 180px;
+  right: 18%;
+  top: 18%;
+  border: 1px solid rgba(38, 166, 91, 0.28);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: lp-hero-expand 1.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: center;
+}
+
+@keyframes lp-hero-expand {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.35);
+  }
+  70% {
+    opacity: 0.18;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(5.8);
+  }
+}
+
 .lp-hero-inner {
   position: relative;
   z-index: 1;
@@ -6272,5 +6301,12 @@ textarea:focus-visible {
   .lp-hero-inner {
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
     gap: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-hero::before {
+    animation: none;
+    display: none;
   }
 }
