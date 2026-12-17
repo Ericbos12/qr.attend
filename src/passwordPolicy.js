@@ -114,6 +114,20 @@ export function evaluatePassword(password, email = '') {
   return { percent, tone, valid, common: false, hint };
 }
 
+function secureRandomInt(maxExclusive) {
+  const range = 0x1_0000_0000;
+  const limit = range - (range % maxExclusive);
+  const sample = new Uint32Array(1);
+  let value;
+
+  do {
+    crypto.getRandomValues(sample);
+    value = sample[0];
+  } while (value >= limit);
+
+  return value % maxExclusive;
+}
+
 /** Cryptographically random 16-character strong password guaranteed to pass all strict rules */
 export function generateSecurePassword() {
   const lower = 'abcdefghijkmnopqrstuvwxyz';
@@ -122,11 +136,7 @@ export function generateSecurePassword() {
   const symbols = '!@#$%&*?-';
   const all = lower + upper + digits + symbols;
 
-  const pick = (charset) => {
-    const arr = new Uint32Array(1);
-    crypto.getRandomValues(arr);
-    return charset[arr[0] % charset.length];
-  };
+  const pick = (charset) => charset[secureRandomInt(charset.length)];
 
   const chars = [
     pick(upper),
@@ -144,9 +154,7 @@ export function generateSecurePassword() {
 
   // Fisher-Yates shuffle with CSPRNG
   for (let i = chars.length - 1; i > 0; i--) {
-    const arr = new Uint32Array(1);
-    crypto.getRandomValues(arr);
-    const j = arr[0] % (i + 1);
+    const j = secureRandomInt(i + 1);
     [chars[i], chars[j]] = [chars[j], chars[i]];
   }
 
