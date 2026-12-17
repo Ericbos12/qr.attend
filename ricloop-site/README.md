@@ -5,13 +5,16 @@ Standalone dark-mode marketing site for **Ricloop**, showcasing its flagship pro
 ## Local Preview
 
 ```bash
-npx serve .
+npm install
+npm run dev
 ```
+
+Open the local URL printed by Vite (usually `http://localhost:5173`). The contact form still needs the Vercel `/api/contact` function and its environment variables to send inquiries.
 
 ## Deploying to Vercel (`ricloop.site`)
 
 1. Create a new Vercel project pointing to this repository (or move this folder into its own repository).
-2. Set **Root Directory** to `ricloop-site` (if kept in the same repo) and **Framework Preset** to **Other** (no build command needed).
+2. Set **Root Directory** to `ricloop-site`. The included `vercel.json` builds the Motion bundle and serves the generated `dist` directory.
 3. Add these **Environment Variables** in Vercel (**Project Settings → Environment Variables**) for the private contact form (`/api/contact`):
    - `RESEND_API_KEY` — domain-scoped sending-only Resend API key (`mail.ricloop.site`)
    - `CONTACT_TO_EMAIL` — your private destination inbox (never shown on the site)

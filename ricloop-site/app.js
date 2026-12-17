@@ -6,11 +6,13 @@
     menuBtn.addEventListener('click', () => {
       const open = mobileNav.classList.toggle('is-open');
       menuBtn.setAttribute('aria-expanded', String(open));
+      window.dispatchEvent(new CustomEvent('ricloop:mobile-menu', { detail: { open } }));
     });
     mobileNav.querySelectorAll('a').forEach((link) => {
       link.addEventListener('click', () => {
         mobileNav.classList.remove('is-open');
         menuBtn.setAttribute('aria-expanded', 'false');
+        window.dispatchEvent(new CustomEvent('ricloop:mobile-menu', { detail: { open: false } }));
       });
     });
   }

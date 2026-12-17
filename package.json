@@ -22,7 +22,7 @@
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "lucide-react": "^0.468.0",
-    "motion": "^15.0.2",
+    "motion": "^15.0.3",
     "nodemailer": "^10.6.1",
     "pg": "^8.18.0",
     "qrcode": "^1.5.4",

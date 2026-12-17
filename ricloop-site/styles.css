@@ -109,6 +109,7 @@ button {
   height: 30px;
   object-fit: contain;
   display: block;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .nav {
@@ -118,10 +119,30 @@ button {
 }
 
 .nav a {
+  position: relative;
   font-size: 0.92rem;
   font-weight: 500;
   color: var(--ink-body);
   transition: color 0.16s ease;
+}
+
+.nav a::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -8px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--emerald);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav a:hover::after,
+.nav a.is-active::after {
+  transform: scaleX(1);
 }
 
 .nav a:hover,
@@ -190,11 +211,11 @@ button {
   padding: 11px 20px;
   border-radius: 10px;
   border: 1px solid transparent;
-  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.15s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
   white-space: nowrap;
 }
 
-.btn:active {
+.btn:active:not(:disabled) {
   transform: scale(0.98);
 }
 
@@ -600,12 +621,11 @@ button {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  transition: border-color 0.18s ease, transform 0.18s ease;
+  transition: border-color 0.18s ease, box-shadow 0.24s ease;
 }
 
 .service-item:hover {
   border-color: var(--emerald);
-  transform: translateY(-2px);
 }
 
 .service-num {
@@ -708,13 +728,14 @@ button {
   color: var(--ink);
   font-size: 0.92rem;
   outline: none;
-  transition: border-color 0.16s ease;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .field input:focus,
 .field select:focus,
 .field textarea:focus {
   border-color: var(--emerald);
+  box-shadow: 0 0 0 3px rgba(0, 184, 107, 0.11);
 }
 
 .field textarea {
@@ -878,6 +899,16 @@ button {
   padding: 14px 16px;
 }
 
+.hero-card,
+.feature-box,
+.roadmap-banner,
+.roadmap-card,
+.contact-highlight-item {
+  transition:
+    box-shadow 0.24s ease,
+    border-color 0.18s ease;
+}
+
 .contact-highlight-item strong {
   display: block;
   font-family: var(--font-display);
@@ -889,6 +920,86 @@ button {
 .contact-highlight-item span {
   font-size: 0.87rem;
   color: var(--ink-body);
+}
+
+/* ==========================================================================
+   MOTION — progressive scroll reveals and tactile interactions
+   ========================================================================== */
+html.motion-ready [data-motion-reveal] {
+  opacity: 0;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .btn:hover:not(:disabled) {
+    box-shadow: 0 8px 18px rgba(10, 15, 24, 0.12);
+  }
+
+  .hero-card:hover,
+  .feature-box:hover,
+  .roadmap-banner:hover,
+  .roadmap-card:hover,
+  .contact-highlight-item:hover {
+    box-shadow: 0 14px 34px rgba(10, 15, 24, 0.09);
+  }
+
+  .service-item:hover {
+    box-shadow: 0 16px 34px rgba(10, 15, 24, 0.08);
+  }
+
+  .hero-card-link {
+    transition: background-color 0.18s ease, gap 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .hero-card-link:hover {
+    gap: 12px;
+  }
+
+  .footer-links a {
+    transition: color 0.18s ease;
+  }
+}
+
+a:focus-visible,
+button:focus-visible,
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible {
+  outline: 3px solid rgba(0, 184, 107, 0.48);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .logo:hover img,
+  .btn:active:not(:disabled),
+  .hero-card:hover,
+  .feature-box:hover,
+  .roadmap-banner:hover,
+  .roadmap-card:hover,
+  .contact-highlight-item:hover,
+  .service-item:hover,
+  .footer-links a:hover,
+  .mobile-nav,
+  .mobile-nav a {
+    transform: none !important;
+  }
+
+  html.motion-ready [data-motion-reveal] {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* ==========================================================================
@@ -914,6 +1025,32 @@ button {
   }
   .menu-btn {
     display: inline-flex;
+  }
+  .mobile-nav {
+    display: flex;
+    max-height: 0;
+    overflow: hidden;
+    padding: 0 24px;
+    border-top-color: transparent;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px);
+    transition:
+      max-height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 200ms ease,
+      padding 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 200ms ease,
+      transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 320ms;
+  }
+  .mobile-nav.is-open {
+    max-height: 320px;
+    padding: 16px 24px 20px;
+    border-top-color: var(--border);
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+    transition-delay: 0s;
   }
   .hero {
     padding: 52px 0 60px;
