@@ -40,23 +40,33 @@ export default function SessionDetail({ sessionId, teacher = null, onBack, onOpe
   const [showAdd, setShowAdd] = useState(false);
   const [addForm, setAddForm] = useState({ studentId: '', studentName: '', status: 'present', note: '' });
 
-  async function load() {
-    try {
-      setError('');
-      const data = await api.getSession(sessionId);
-      setSession(data.session);
-      setRecords(data.records);
-      setRealtimeMode(data.realtimeMode === 'poll' ? 'poll' : 'sse');
-      onSessionLoaded?.(data.session);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    setSession(null);
+    setRecords([]);
+    setRealtimeMode(null);
+
+    async function load() {
+      try {
+        const data = await api.getSession(sessionId);
+        if (!active) return;
+        setSession(data.session);
+        setRecords(data.records);
+        setRealtimeMode(data.realtimeMode === 'poll' ? 'poll' : 'sse');
+        onSessionLoaded?.(data.session);
+      } catch (err) {
+        if (active) setError(err.message);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
     load();
+    return () => {
+      active = false;
+    };
   }, [sessionId]);
 
   // Live updates when viewing an open/paused register (SSE locally, 3s polling on serverless)
