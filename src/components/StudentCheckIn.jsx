@@ -20,6 +20,7 @@ import {
 } from '../motion';
 import BrandLogo from './BrandLogo';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
+import { useGsapContext } from '../gsap';
 
 export default function StudentCheckIn({ onGoHome }) {
   const prefersReduced = useReducedMotion();
@@ -42,6 +43,23 @@ export default function StudentCheckIn({ onGoHome }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState(null);
+  const receiptRef = useRef(null);
+
+  useGsapContext(
+    receiptRef,
+    (gsap) => {
+      if (!receipt) return;
+      gsap.from('.receipt-badge', {
+        scale: 0.4,
+        rotation: -12,
+        opacity: 0,
+        duration: 0.5,
+        ease: 'back.out(1.8)',
+        clearProps: 'transform,opacity',
+      });
+    },
+    [receipt]
+  );
 
   // Capture initial QR parameters once so React StrictMode remounts do not lose them after URL wipe
   const initialScanParamsRef = useRef(null);
@@ -206,6 +224,7 @@ export default function StudentCheckIn({ onGoHome }) {
           {/* Receipt View */}
           {viewKey === 'receipt' ? (
             <motion.div
+              ref={receiptRef}
               key="receipt"
               initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -213,10 +232,8 @@ export default function StudentCheckIn({ onGoHome }) {
               transition={SPRING_SMOOTH}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-                <motion.div
-                  initial={prefersReduced ? false : { scale: 0.5, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={SPRING_MICRO}
+                <div
+                  className="receipt-badge"
                   style={{
                     width: 30,
                     height: 30,
@@ -230,7 +247,7 @@ export default function StudentCheckIn({ onGoHome }) {
                   }}
                 >
                   <AnimatedCheckmark size={17} strokeWidth={2.6} />
-                </motion.div>
+                </div>
                 <h2 style={{ fontSize: '1.1rem', fontWeight: 700 }}>
                   {receipt.alreadyCheckedIn ? 'Already Recorded' : 'Attendance Recorded'}
                 </h2>

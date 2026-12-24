@@ -29,6 +29,7 @@ import {
   StaggerItem,
 } from '../motion';
 import { useFeedback } from './UiFeedback';
+import { useGsapContext } from '../gsap';
 
 export default function Dashboard({
   viewMode = 'overview', // 'overview' | 'courses' | 'sessions'
@@ -48,6 +49,7 @@ export default function Dashboard({
 
   // Overview stage selection + live QR product preview
   const overviewHeroRef = useRef(null);
+  const stageQrRef = useRef(null);
   const [selectedClassId, setSelectedClassId] = useState('');
   const [stageQrUrl, setStageQrUrl] = useState('');
   const [stageQrMeta, setStageQrMeta] = useState(null);
@@ -142,6 +144,20 @@ export default function Dashboard({
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, [viewMode, loading, primaryLive?.id, selectedCourse?.id]);
+
+  // GSAP subtle snap animation when the overview stage QR refreshes
+  useGsapContext(
+    stageQrRef,
+    (gsap) => {
+      if (!stageQrUrl) return;
+      gsap.fromTo(
+        'img',
+        { scale: 0.95, opacity: 0.78 },
+        { scale: 1, opacity: 1, duration: 0.32, ease: 'power2.out', clearProps: 'transform,opacity' }
+      );
+    },
+    [stageQrUrl]
+  );
 
   // Show actual live rotating QR code on Overview when a session is active,
   // or a crisp preview QR for the selected course when ready to launch
@@ -520,7 +536,7 @@ export default function Dashboard({
               </div>
 
               <div className="rollcall-stage-preview">
-                <div className="rollcall-qr-frame">
+                <div className="rollcall-qr-frame" ref={stageQrRef}>
                   {stageQrUrl ? (
                     <img
                       src={stageQrUrl}

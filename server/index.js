@@ -22,6 +22,7 @@ import {
   validateStrongPassword,
   getPasswordVersion,
   hashOtpCode,
+  normalizeDeviceId,
   safeEqualStrings,
   sanitizeText,
   sanitizeMultilineText,
@@ -49,6 +50,8 @@ const PORT = Number(process.env.PORT) || 3001;
 const SESSION_COOKIE_NAME = 'attendqr_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const DEVICE_COOKIE_NAME = 'attendqr_dev';
+const SIGNUP_COOKIE_NAME = 'attendqr_signup';
+const SIGNUP_COOKIE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const ALLOWED_ORIGINS = new Set(
   (process.env.ALLOWED_ORIGINS || '')
     .split(',')
@@ -107,7 +110,15 @@ async function equalizeResponseDelay(startMs, minMs = 280) {
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
+const TRUST_PROXY_SETTING = process.env.TRUST_PROXY;
+if (TRUST_PROXY_SETTING !== undefined && TRUST_PROXY_SETTING !== '') {
+  if (TRUST_PROXY_SETTING === 'true') app.set('trust proxy', true);
+  else if (TRUST_PROXY_SETTING === 'false') app.set('trust proxy', false);
+  else if (/^\d+$/.test(TRUST_PROXY_SETTING)) app.set('trust proxy', Number(TRUST_PROXY_SETTING));
+  else app.set('trust proxy', TRUST_PROXY_SETTING);
+} else {
+  app.set('trust proxy', IS_VERCEL ? 1 : false);
+}
 app.use(
   express.json({
     limit: '100kb',
@@ -163,11 +174,11 @@ app.use('/api', (req, res, next) => {
   if (req.body && typeof req.body === 'object') {
     stripDangerousKeys(req.body);
   }
-  // Prevent HTTP Parameter Pollution (duplicate query params turned into arrays)
+  // Prevent HTTP Parameter Pollution and extended-query nested objects
   if (req.query && typeof req.query === 'object') {
     for (const [k, v] of Object.entries(req.query)) {
-      if (Array.isArray(v)) {
-        return res.status(400).json({ error: `Duplicate query parameter "${k}" is not allowed.` });
+      if (typeof v !== 'string') {
+        return res.status(400).json({ error: `Invalid query parameter "${k}".` });
       }
     }
   }
@@ -397,20 +408,50 @@ const billingRateLimit = createDbRateLimiter({
 
 app.use('/api', apiRateLimit);
 
-// SSE listeners per sessionId
+// SSE listeners per sessionId: Set<{ res, teacherId, sessionTokenId }>
 const sseClients = new Map();
 
 function broadcastSessionEvent(sessionId, eventName, data) {
   const clients = sseClients.get(sessionId);
   if (!clients || clients.size === 0) return;
   const payload = `event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const res of clients) {
+  for (const client of clients) {
     try {
-      res.write(payload);
+      client.res.write(payload);
     } catch {
-      clients.delete(res);
+      clients.delete(client);
     }
   }
+}
+
+function closeTeacherSseConnections(teacherId, sessionTokenId = null) {
+  if (!teacherId && !sessionTokenId) return;
+  for (const [sessionId, clients] of sseClients.entries()) {
+    for (const client of clients) {
+      const matchTeacher = teacherId && client.teacherId === teacherId;
+      const matchSession = sessionTokenId && client.sessionTokenId === sessionTokenId;
+      if ((sessionTokenId && matchSession) || (!sessionTokenId && matchTeacher)) {
+        clients.delete(client);
+        try {
+          client.res.end();
+        } catch {}
+      }
+    }
+    if (clients.size === 0) {
+      sseClients.delete(sessionId);
+    }
+  }
+}
+
+function closeSessionSseConnections(sessionId) {
+  const clients = sseClients.get(sessionId);
+  if (!clients) return;
+  for (const client of clients) {
+    try {
+      client.res.end();
+    } catch {}
+  }
+  sseClients.delete(sessionId);
 }
 
 function escapeCsv(val) {
@@ -481,6 +522,29 @@ function clearTeacherSessionCookie(req, res) {
     'Set-Cookie',
     `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`
   );
+}
+
+function setSignupNonceCookie(req, res, nonce) {
+  const signed = signCookieValue(nonce);
+  const secureFlag = isRequestHttps(req) ? '; Secure' : '';
+  const maxAgeSec = Math.floor(SIGNUP_COOKIE_TTL_MS / 1000);
+  res.append(
+    'Set-Cookie',
+    `${SIGNUP_COOKIE_NAME}=${encodeURIComponent(signed)}; Path=/api/auth/register; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSec}${secureFlag}`
+  );
+}
+
+function clearSignupNonceCookie(req, res) {
+  const secureFlag = isRequestHttps(req) ? '; Secure' : '';
+  res.append(
+    'Set-Cookie',
+    `${SIGNUP_COOKIE_NAME}=; Path=/api/auth/register; HttpOnly; SameSite=Strict; Max-Age=0${secureFlag}`
+  );
+}
+
+function getSignupNonceFromCookie(req) {
+  const cookies = parseCookies(req);
+  return verifyCookieValue(cookies[SIGNUP_COOKIE_NAME]) || '';
 }
 
 async function issueTeacherSession(req, res, teacher) {
@@ -774,6 +838,8 @@ app.post(
     const genericSignupMessage =
       'If this email is not already registered, we sent a 6-digit verification code. Already have an account? Sign in instead.';
 
+    const signupNonce = crypto.randomBytes(16).toString('hex');
+
     if (await store.findTeacherByEmail(trimmedEmail)) {
       const emailReady = isEmailConfigured();
       if (!emailReady && IS_PRODUCTION) {
@@ -781,8 +847,9 @@ app.post(
           error: 'Email verification service is temporarily unavailable. Please try again shortly.',
         });
       }
-      // Equalize CPU & response timing to prevent email enumeration
+      // Equalize CPU, cookie & response timing to prevent email enumeration
       hashPassword(password);
+      setSignupNonceCookie(req, res, signupNonce);
       await equalizeResponseDelay(startMs);
       return res.json({
         ok: true,
@@ -796,6 +863,7 @@ app.post(
       name: cleanName,
       email: trimmedEmail,
       password,
+      signupNonce,
     });
 
     try {
@@ -812,6 +880,7 @@ app.post(
         });
       }
 
+      setSignupNonceCookie(req, res, pending.signupNonce);
       await equalizeResponseDelay(startMs);
       res.json({
         ok: true,
@@ -835,10 +904,12 @@ app.post(
   authRateLimit,
   asyncHandler(async (req, res) => {
     const { email, code } = req.body || {};
-    const result = await store.verifyEmailAndCreateTeacher({ email, code });
+    const signupNonce = getSignupNonceFromCookie(req);
+    const result = await store.verifyEmailAndCreateTeacher({ email, code, signupNonce });
     if (!result.ok) {
       return res.status(result.status || 400).json({ error: result.error });
     }
+    clearSignupNonceCookie(req, res);
     await issueTeacherSession(req, res, result.teacher);
     res.status(201).json({ teacher: sanitizeTeacher(result.teacher) });
   })
@@ -888,6 +959,7 @@ app.post(
     const cookies = parseCookies(req);
     const sessionId = verifyCookieValue(cookies[SESSION_COOKIE_NAME]);
     if (sessionId) {
+      closeTeacherSseConnections(null, sessionId);
       await store.deleteTeacherSession(sessionId).catch(() => {});
     }
     const ownerGate = verifyCookieValue(cookies[OWNER_GATE_COOKIE_NAME]);
@@ -1113,11 +1185,22 @@ app.post(
     if (!pwCheck.ok) {
       return res.status(400).json({ error: pwCheck.error });
     }
+    const pwChangeLockKey = `pwchange:${req.teacher.id}`;
+    const lockSec = await checkAccountLockout(pwChangeLockKey);
+    if (lockSec) {
+      res.setHeader('Retry-After', String(lockSec));
+      return res.status(429).json({
+        error: 'Too many incorrect password attempts. Please wait 15 minutes and try again.',
+      });
+    }
     if (!verifyPassword(currentPassword, req.teacher.passwordHash)) {
+      await recordAccountFailure(pwChangeLockKey);
       return res.status(401).json({ error: 'Current password is incorrect.' });
     }
+    await clearAccountLockout(pwChangeLockKey);
     await store.updateTeacherPassword(req.teacher.id, newPassword);
-    // Revoke all existing sessions & owner gate sessions on password change, then issue a fresh one
+    // Revoke all existing sessions, SSE streams & owner gate sessions on password change, then issue a fresh one
+    closeTeacherSseConnections(req.teacher.id);
     await store.deleteTeacherSessionsForTeacher(req.teacher.id);
     await store.deleteOwnerGateSessionsForTeacher(req.teacher.id);
     clearOwnerGateCookie(req, res);
@@ -1219,6 +1302,7 @@ app.delete(
 
     await clearAccountLockout(delLockKey);
     const deletedTeacherId = req.teacher.id;
+    closeTeacherSseConnections(deletedTeacherId);
     await store.deleteTeacher(req.teacher.id, req.teacher.email);
     clearTeacherSessionCookie(req, res);
     clearOwnerGateCookie(req, res);
@@ -1419,6 +1503,7 @@ app.post(
     await clearAccountLockout(cleanEmail);
     let refreshedTeacher = null;
     if (result.teacher?.id) {
+      closeTeacherSseConnections(result.teacher.id);
       await store.writeAuditLog({
         actorId: result.teacher.id,
         action: 'password_reset',
@@ -1675,7 +1760,7 @@ app.post(
   requireActiveSubscription,
   asyncHandler(async (req, res) => {
     const { code, name, room } = req.body || {};
-    if (!code?.trim() || !name?.trim()) {
+    if (typeof code !== 'string' || typeof name !== 'string' || !code.trim() || !name.trim()) {
       return res.status(400).json({ error: 'Course code and course title are required.' });
     }
     const cls = await store.createClass({
@@ -1746,6 +1831,9 @@ app.post(
       lateAfterMinutes = null,
       geoLock = null,
     } = req.body || {};
+    if (typeof classId !== 'string' || !classId.trim()) {
+      return res.status(404).json({ error: 'Course not found.' });
+    }
     const cls = await store.getClassById(classId);
     if (!cls || cls.teacherId !== req.teacher.id) {
       return res.status(404).json({ error: 'Course not found.' });
@@ -1844,6 +1932,7 @@ app.delete(
     if (!session || session.teacherId !== req.teacher.id) {
       return res.status(404).json({ error: 'Session not found.' });
     }
+    closeSessionSseConnections(session.id);
     await store.deleteSession(session.id);
     res.json({ ok: true });
   })
@@ -1875,20 +1964,37 @@ app.get(
     if (!sseClients.has(session.id)) {
       sseClients.set(session.id, new Set());
     }
-    sseClients.get(session.id).add(res);
+    const clientEntry = {
+      res,
+      teacherId: req.teacher.id,
+      sessionTokenId: req.teacherSessionId,
+    };
+    sseClients.get(session.id).add(clientEntry);
 
-    const heartbeat = setInterval(() => {
+    const cleanup = () => {
+      clearInterval(heartbeat);
+      const clients = sseClients.get(session.id);
+      if (clients) {
+        clients.delete(clientEntry);
+        if (clients.size === 0) sseClients.delete(session.id);
+      }
+    };
+
+    const heartbeat = setInterval(async () => {
       try {
+        const activeSess = await store.getTeacherSession(req.teacherSessionId);
+        if (!activeSess || Date.now() > activeSess.expiresAt) {
+          cleanup();
+          res.end();
+          return;
+        }
         res.write(': ping\n\n');
       } catch {
-        clearInterval(heartbeat);
+        cleanup();
       }
     }, 20000);
 
-    req.on('close', () => {
-      clearInterval(heartbeat);
-      sseClients.get(session.id)?.delete(res);
-    });
+    req.on('close', cleanup);
   })
 );
 
@@ -1903,7 +2009,12 @@ app.post(
       return res.status(404).json({ error: 'Session not found.' });
     }
     const { studentId, studentName, note, status } = req.body || {};
-    if (!studentId?.trim() || !studentName?.trim()) {
+    if (
+      typeof studentId !== 'string' ||
+      typeof studentName !== 'string' ||
+      !studentId.trim() ||
+      !studentName.trim()
+    ) {
       return res.status(400).json({ error: 'Student ID and full name are required.' });
     }
     const result = await store.addRecord({
@@ -2136,15 +2247,21 @@ app.post(
   claimRateLimit,
   asyncHandler(async (req, res) => {
     const { sessionId, token, deviceId } = req.body || {};
+    const cleanDeviceId = normalizeDeviceId(deviceId);
 
-    if (!sessionId || !token) {
+    if (
+      typeof sessionId !== 'string' ||
+      typeof token !== 'string' ||
+      !sessionId.trim() ||
+      !token.trim()
+    ) {
       return res.status(400).json({
         error: 'Direct link access is not permitted. Scan the live QR code displayed in class.',
         code: 'QR_REQUIRED',
       });
     }
 
-    const session = await store.getSessionById(sessionId);
+    const session = await store.getSessionById(sessionId.trim());
     if (!session) {
       return res.status(404).json({ error: 'Attendance session not found.', code: 'SESSION_NOT_FOUND' });
     }
@@ -2171,7 +2288,7 @@ app.post(
 
     if (session.preventDuplicateDevice) {
       const existingDevice = await store.findDeviceRecordInSession(session.id, {
-        deviceId: deviceId || '',
+        deviceId: cleanDeviceId,
         deviceCookieId,
       });
       if (existingDevice) {
@@ -2185,7 +2302,7 @@ app.post(
     const ticket = await store.createClaimTicket({
       sessionId: session.id,
       deviceCookieId,
-      deviceId: deviceId || '',
+      deviceId: cleanDeviceId,
     });
 
     const [cls, teacher] = await Promise.all([
@@ -2220,6 +2337,7 @@ app.post(
   checkinRateLimit,
   asyncHandler(async (req, res) => {
     const { ticketId, studentId, studentName, deviceId, coords, consentAccepted } = req.body || {};
+    const cleanDeviceId = normalizeDeviceId(deviceId);
     const cleanStudentId = sanitizeText(studentId, 40);
     const cleanStudentName = sanitizeText(studentName, 100);
 
@@ -2239,7 +2357,7 @@ app.post(
     const ticketCheck = await store.verifyClaimTicket({
       ticketId,
       deviceCookieId,
-      deviceId: deviceId || '',
+      deviceId: cleanDeviceId,
     });
     if (!ticketCheck.valid) {
       return res.status(403).json({
@@ -2301,7 +2419,7 @@ app.post(
     const buildAlreadyRecordedResponse = (existing, cls) => {
       const isSameDevice = Boolean(
         (existing.deviceCookieId && deviceCookieId && existing.deviceCookieId === deviceCookieId) ||
-          (existing.deviceId && deviceId && existing.deviceId === deviceId)
+          (existing.deviceId && cleanDeviceId && existing.deviceId === cleanDeviceId)
       );
       return {
         alreadyCheckedIn: true,
@@ -2342,7 +2460,7 @@ app.post(
       sessionId: session.id,
       studentId: cleanStudentId,
       studentName: cleanStudentName,
-      deviceId: deviceId || '',
+      deviceId: cleanDeviceId,
       deviceCookieId: deviceCookieId || '',
       clientIp: '', // Data minimization: do not persist student IP addresses in attendance records
       method: 'qr',

@@ -1,6 +1,65 @@
 import { Resend } from 'resend';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9._-]{8,128}$/;
+
+// Per-warm-instance IP rate limiter (5 inquiries per 15 minutes)
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const RATE_MAX_REQUESTS = 5;
+const rateBuckets = new Map();
+
+function getClientIp(req) {
+  const vercelFwd = req.headers?.['x-vercel-forwarded-for'];
+  const realIp = req.headers?.['x-real-ip'];
+  const fwd = req.headers?.['x-forwarded-for'];
+  const raw =
+    (typeof vercelFwd === 'string' && vercelFwd.split(',')[0]) ||
+    (typeof realIp === 'string' && realIp) ||
+    (typeof fwd === 'string' && fwd.split(',')[0]) ||
+    req.socket?.remoteAddress ||
+    'unknown';
+  return String(raw).trim().replace(/^::ffff:/, '');
+}
+
+function consumeRateLimit(ip) {
+  const now = Date.now();
+  let entry = rateBuckets.get(ip);
+  if (!entry || now > entry.resetAt) {
+    entry = { count: 0, resetAt: now + RATE_WINDOW_MS };
+    rateBuckets.set(ip, entry);
+  }
+  entry.count += 1;
+  if (rateBuckets.size > 5000) {
+    for (const [k, v] of rateBuckets.entries()) {
+      if (now > v.resetAt) rateBuckets.delete(k);
+    }
+  }
+  const retryAfterSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+  return { allowed: entry.count <= RATE_MAX_REQUESTS, retryAfterSec };
+}
+
+function isAllowedOrigin(req) {
+  const fetchSite = String(req.headers?.['sec-fetch-site'] || '').trim().toLowerCase();
+  if (fetchSite === 'cross-site') return false;
+
+  const rawOrigin = typeof req.headers?.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : '';
+  if (!rawOrigin) return true;
+
+  const rawHost = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (!rawHost) return false;
+
+  try {
+    const parsed = new URL(rawOrigin);
+    if (parsed.host.toLowerCase() === rawHost) return true;
+    const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    return !process.env.VERCEL && isLocal;
+  } catch {
+    return false;
+  }
+}
 
 function escapeHtml(value) {
   return String(value)
@@ -13,13 +72,44 @@ function escapeHtml(value) {
 
 function cleanField(value, maxLen) {
   if (typeof value !== 'string') return '';
-  return value.trim().slice(0, maxLen);
+  return value
+    .replace(/[\x00-\x1F\x7F]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function cleanMultilineField(value, maxLen) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/\r\n/g, '\n')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .trim()
+    .slice(0, maxLen);
 }
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  if (!isAllowedOrigin(req)) {
+    return res.status(403).json({ error: 'Cross-site request blocked.' });
+  }
+
+  const contentType = String(req.headers?.['content-type'] || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    return res.status(415).json({ error: 'Content-Type must be application/json.' });
+  }
+
+  const ip = getClientIp(req);
+  const limit = consumeRateLimit(ip);
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfterSec));
+    return res.status(429).json({
+      error: 'Too many inquiries submitted recently. Please wait a few minutes and try again.',
+    });
   }
 
   let body = req.body;
@@ -30,7 +120,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Invalid JSON body' });
     }
   }
-  if (!body || typeof body !== 'object') {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return res.status(400).json({ error: 'Missing request payload' });
   }
 
@@ -42,7 +132,7 @@ export default async function handler(req, res) {
   const name = cleanField(body.name, 120);
   const contact = cleanField(body.contact, 160);
   const topic = cleanField(body.topic, 120) || 'Ricloop Inquiry';
-  const message = cleanField(body.message, 1600);
+  const message = cleanMultilineField(body.message, 1600);
 
   if (!name || !contact || !message) {
     return res.status(400).json({ error: 'Please fill in your name, contact info, and message.' });
@@ -112,7 +202,9 @@ export default async function handler(req, res) {
     req.headers?.['x-idempotency-key'] || body.idempotencyKey,
     128
   );
-  const sendOptions = rawIdempotencyKey ? { idempotencyKey: rawIdempotencyKey } : undefined;
+  const sendOptions = IDEMPOTENCY_KEY_RE.test(rawIdempotencyKey)
+    ? { idempotencyKey: rawIdempotencyKey }
+    : undefined;
 
   try {
     const { data, error } = await resend.emails.send(payload, sendOptions);

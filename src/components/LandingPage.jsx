@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import { useGsapContext } from '../gsap';
 import {
   ArrowRight,
   BarChart3,
@@ -140,6 +141,8 @@ function HeroShowcase() {
   const [countdown, setCountdown] = useState(6);
   const [sliceIndex, setSliceIndex] = useState(0);
   const prefersReduced = useReducedMotion();
+  const showcaseRef = useRef(null);
+  const qrGridRef = useRef(null);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -154,8 +157,46 @@ function HeroShowcase() {
     return () => clearInterval(timer);
   }, []);
 
+  // Continuous ambient GSAP float on the phone check-in card & live dot
+  useGsapContext(
+    showcaseRef,
+    (gsap) => {
+      gsap.to('.lp-phone-card', {
+        y: -7,
+        duration: 2.8,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      });
+      gsap.to('.lp-live-dot', {
+        scale: 1.35,
+        opacity: 0.55,
+        duration: 1.1,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      });
+    },
+    []
+  );
+
+  // Subtle GSAP snap pulse whenever the demo QR rotates
+  useGsapContext(
+    qrGridRef,
+    (gsap) => {
+      if (sliceIndex === 0) return;
+      gsap.fromTo(
+        qrGridRef.current,
+        { scale: 0.94, opacity: 0.72 },
+        { scale: 1, opacity: 1, duration: 0.35, ease: 'power2.out', clearProps: 'transform,opacity' }
+      );
+    },
+    [sliceIndex]
+  );
+
   return (
     <motion.div
+      ref={showcaseRef}
       className="lp-hero-visual"
       aria-label="AttendLoop projector and student phone preview"
       initial={prefersReduced ? false : { opacity: 0, scale: 0.88, clipPath: 'inset(22% 22% 22% 22% round 24px)' }}
@@ -183,7 +224,7 @@ function HeroShowcase() {
           <div className="lp-qr-stage">
             <div className="lp-qr-course">CS 204 · Lecture Hall B</div>
             <div className="lp-qr-paper" aria-hidden="true">
-              <div className="lp-qr-grid">
+              <div className="lp-qr-grid" ref={qrGridRef}>
                 {QR_MATRIX.map((cell, i) => {
                   const isDynamic = i > 26 && i < 54 && i % 2 === 1;
                   const active = isDynamic ? (cell + sliceIndex + i) % 2 === 1 : Boolean(cell);
@@ -248,7 +289,7 @@ function HeroShowcase() {
 export default function LandingPage({ onNavigate }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const prefersReduced = useReducedMotion();
+  const rootRef = useRef(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -257,8 +298,180 @@ export default function LandingPage({ onNavigate }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  useGsapContext(
+    rootRef,
+    (gsap) => {
+      // Hero staggered entrance timeline
+      gsap.from('.lp-hero-copy > *', {
+        opacity: 0,
+        y: 18,
+        duration: 0.65,
+        stagger: 0.08,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+      });
+
+      // Trust strip items
+      gsap.from('.lp-trust-list li', {
+        opacity: 0,
+        y: 14,
+        duration: 0.5,
+        stagger: 0.06,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '.lp-trust',
+          start: 'top 88%',
+          once: true,
+        },
+      });
+
+      // 5-step lecture timeline
+      gsap.from('#how-it-works .lp-day-step', {
+        opacity: 0,
+        y: 26,
+        duration: 0.6,
+        stagger: 0.1,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '#how-it-works .lp-day',
+          start: 'top 82%',
+          once: true,
+        },
+      });
+
+      // Security guard rows
+      gsap.from('.lp-guard-row', {
+        opacity: 0,
+        x: 20,
+        duration: 0.55,
+        stagger: 0.1,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '.lp-guard-row',
+          start: 'top 85%',
+          once: true,
+        },
+      });
+
+      // Attendance ring SVG draw + percentage counter
+      const ringEl = rootRef.current?.querySelector('.lp-ring-fill');
+      const pctEl = rootRef.current?.querySelector('.lp-ring-pct');
+      if (ringEl && pctEl) {
+        const circumference = 2 * Math.PI * 54;
+        const counter = { val: 0 };
+        gsap.fromTo(
+          ringEl,
+          { attr: { 'stroke-dasharray': `0 ${circumference}` } },
+          {
+            attr: { 'stroke-dasharray': `${circumference * 0.88} ${circumference}` },
+            duration: 1.25,
+            ease: 'power2.out',
+            scrollTrigger: {
+              trigger: '.lp-ring-card',
+              start: 'top 82%',
+              once: true,
+            },
+          }
+        );
+        gsap.to(counter, {
+          val: 88,
+          duration: 1.25,
+          ease: 'power2.out',
+          onUpdate: () => {
+            pctEl.textContent = `${Math.round(counter.val)}%`;
+          },
+          scrollTrigger: {
+            trigger: '.lp-ring-card',
+            start: 'top 82%',
+            once: true,
+          },
+        });
+      }
+
+      // Comparison table rows
+      gsap.from('.lp-compare tbody tr', {
+        opacity: 0,
+        y: 16,
+        duration: 0.45,
+        stagger: 0.07,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '.lp-compare',
+          start: 'top 84%',
+          once: true,
+        },
+      });
+
+      // 3-step setup
+      gsap.from('.lp-step', {
+        opacity: 0,
+        x: 20,
+        duration: 0.55,
+        stagger: 0.12,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '.lp-steps',
+          start: 'top 84%',
+          once: true,
+        },
+      });
+
+      // Pricing cards
+      gsap.from('#pricing .lp-price-card', {
+        opacity: 0,
+        y: 26,
+        scale: 0.97,
+        duration: 0.6,
+        stagger: 0.1,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '#pricing .lp-pricing-grid',
+          start: 'top 84%',
+          once: true,
+        },
+      });
+
+      // FAQ items
+      gsap.from('.lp-faq-item', {
+        opacity: 0,
+        y: 14,
+        duration: 0.45,
+        stagger: 0.07,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '.lp-faq-list',
+          start: 'top 85%',
+          once: true,
+        },
+      });
+
+      // Final CTA
+      gsap.from('.lp-cta', {
+        opacity: 0,
+        y: 22,
+        scale: 0.98,
+        duration: 0.6,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '.lp-cta',
+          start: 'top 88%',
+          once: true,
+        },
+      });
+    },
+    []
+  );
+
   return (
-    <div className="lp">
+    <div className="lp" ref={rootRef}>
       {/* Top Navigation */}
       <header className={`lp-nav ${scrolled || mobileMenuOpen ? 'is-scrolled' : ''}`}>
         <div className="lp-wrap lp-nav-inner">
@@ -348,12 +561,7 @@ export default function LandingPage({ onNavigate }) {
         <section className="lp-hero">
           <div className="lp-hero-grid-bg" aria-hidden="true" />
           <div className="lp-wrap lp-hero-inner">
-            <motion.div
-              className="lp-hero-copy"
-              initial={prefersReduced ? false : { opacity: 0, x: -24 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: prefersReduced ? 0.1 : 0.65, ease: [0.22, 1, 0.36, 1] }}
-            >
+            <div className="lp-hero-copy">
               <span className="lp-chip">
                 <span className="lp-chip-dot" aria-hidden="true" />
                 Built for lecturers and teachers in Ghana
@@ -391,7 +599,7 @@ export default function LandingPage({ onNavigate }) {
               <p className="lp-hero-note">
                 30 days free. No card or Mobile Money required today.
               </p>
-            </motion.div>
+            </div>
 
             <HeroShowcase />
           </div>

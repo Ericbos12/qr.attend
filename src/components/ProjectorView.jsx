@@ -27,6 +27,7 @@ import {
 } from '../motion';
 import { useFeedback } from './UiFeedback';
 import BrandLogo from './BrandLogo';
+import { useGsapContext } from '../gsap';
 
 function maskStudentId(id) {
   const clean = String(id || '').trim();
@@ -61,6 +62,36 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
   const refreshingRef = useRef(false);
   const serverOffsetRef = useRef(0);
   const seenRecordIdsRef = useRef(new Set());
+  const qrFrameRef = useRef(null);
+  const sidebarRef = useRef(null);
+
+  // GSAP micro-pulse each time the live QR code rotates
+  useGsapContext(
+    qrFrameRef,
+    (gsap) => {
+      if (!qrDataUrl) return;
+      gsap.fromTo(
+        'img',
+        { scale: 0.96, opacity: 0.78 },
+        { scale: 1, opacity: 1, duration: 0.35, ease: 'power2.out', clearProps: 'transform,opacity' }
+      );
+    },
+    [qrDataUrl]
+  );
+
+  // GSAP highlight pop when a new student checks in
+  useGsapContext(
+    sidebarRef,
+    (gsap) => {
+      if (!latestId) return;
+      gsap.fromTo(
+        '.attendee-new',
+        { scale: 0.97, backgroundColor: 'rgba(59, 130, 246, 0.24)' },
+        { scale: 1, backgroundColor: 'transparent', duration: 0.85, ease: 'power2.out', clearProps: 'transform,backgroundColor' }
+      );
+    },
+    [latestId]
+  );
 
   useEffect(() => {
     let active = true;
@@ -411,6 +442,7 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
           </motion.div>
 
           <motion.div
+            ref={qrFrameRef}
             className="qr-frame"
             initial={prefersReduced ? false : { opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -510,7 +542,7 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
         </div>
 
         {/* Right: Live Roll Call Sidebar */}
-        <aside className="projector-sidebar">
+        <aside className="projector-sidebar" ref={sidebarRef}>
           <div className="sidebar-header">
             <span style={{ fontWeight: 600, fontSize: '0.92rem' }}>Live Roll Call</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

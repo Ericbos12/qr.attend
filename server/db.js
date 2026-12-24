@@ -32,6 +32,7 @@ const SCHEMA_STATEMENTS = [
     name TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     code_hash TEXT NOT NULL,
+    signup_nonce TEXT NOT NULL DEFAULT '',
     attempts INTEGER NOT NULL DEFAULT 0,
     expires_at TEXT NOT NULL,
     created_at TEXT NOT NULL
@@ -188,6 +189,7 @@ class SqliteAdapter {
     this.dialect = 'sqlite';
     this.dbPath = dbPath;
     this.conn = null;
+    this._txChain = Promise.resolve();
   }
 
   async init() {
@@ -228,6 +230,11 @@ class SqliteAdapter {
     if (!ticketColNames.has('geo_failures')) {
       this.conn.exec('ALTER TABLE claim_tickets ADD COLUMN geo_failures INTEGER NOT NULL DEFAULT 0');
     }
+    const emailVerifCols = this.conn.prepare('PRAGMA table_info(email_verifications)').all();
+    const emailVerifColNames = new Set(emailVerifCols.map((c) => c.name));
+    if (!emailVerifColNames.has('signup_nonce')) {
+      this.conn.exec("ALTER TABLE email_verifications ADD COLUMN signup_nonce TEXT NOT NULL DEFAULT ''");
+    }
     const defaultTrialEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
     this.conn
       .prepare('UPDATE teachers SET trial_ends_at = ? WHERE trial_ends_at IS NULL')
@@ -252,17 +259,22 @@ class SqliteAdapter {
   }
 
   async transaction(fn) {
-    this.conn.exec('BEGIN IMMEDIATE');
-    try {
-      const result = await fn(this);
-      this.conn.exec('COMMIT');
-      return result;
-    } catch (err) {
+    const run = async () => {
+      this.conn.exec('BEGIN IMMEDIATE');
       try {
-        this.conn.exec('ROLLBACK');
-      } catch {}
-      throw err;
-    }
+        const result = await fn(this);
+        this.conn.exec('COMMIT');
+        return result;
+      } catch (err) {
+        try {
+          this.conn.exec('ROLLBACK');
+        } catch {}
+        throw err;
+      }
+    };
+    const next = this._txChain.then(run, run);
+    this._txChain = next.catch(() => {});
+    return next;
   }
 
   async close() {
@@ -330,6 +342,7 @@ class PostgresAdapter {
       'ALTER TABLE teachers ADD COLUMN IF NOT EXISTS subscription_plan TEXT',
       'ALTER TABLE teachers ADD COLUMN IF NOT EXISTS has_password INTEGER NOT NULL DEFAULT 1',
       'ALTER TABLE claim_tickets ADD COLUMN IF NOT EXISTS geo_failures INTEGER NOT NULL DEFAULT 0',
+      "ALTER TABLE email_verifications ADD COLUMN IF NOT EXISTS signup_nonce TEXT NOT NULL DEFAULT ''",
     ];
 
     if (useDirectForSchema) {

@@ -86,6 +86,14 @@ export function validateStrongPassword(password, email = '') {
 // 2. INPUT SANITIZATION & CONSTANT-TIME HELPERS
 // ============================================================
 
+export const VALID_DEVICE_ID_RE = /^dev_[A-Za-z0-9_-]{12,64}$/;
+
+export function normalizeDeviceId(deviceId) {
+  if (typeof deviceId !== 'string') return '';
+  const trimmed = deviceId.trim();
+  return VALID_DEVICE_ID_RE.test(trimmed) ? trimmed : '';
+}
+
 export function sanitizeText(value, maxLength = 200) {
   if (value === null || value === undefined) return '';
   return String(value)

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { hashPassword, hashOtpCode, safeEqualStrings, sanitizeText, sanitizeMultilineText } from './auth.js';
+import { hashPassword, hashOtpCode, normalizeDeviceId, safeEqualStrings, sanitizeText, sanitizeMultilineText } from './auth.js';
 import { initDatabase, getDb, getLegacyJsonPath } from './db.js';
 
 const RESET_TTL_MS = 15 * 60 * 1000;
@@ -12,7 +12,6 @@ const CLEANUP_THROTTLE_MS = 5 * 60 * 1000;
 let lastCleanupAtMs = 0;
 export const FREE_TRIAL_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const VALID_DEVICE_ID_RE = /^dev_[A-Za-z0-9_-]{12,64}$/;
 
 export function computeTeacherBilling(teacher, { isOwner = false, nowMs = Date.now() } = {}) {
   const trialEndsAt = teacher?.trialEndsAt || null;
@@ -392,12 +391,15 @@ export const store = {
     return teacher;
   },
 
-  async createEmailVerification({ name, email, password }) {
+  async createEmailVerification({ name, email, password, signupNonce = '' }) {
     const normalizedEmail = sanitizeText(email, 254).toLowerCase();
     const cleanName = sanitizeText(name, 100);
     const passwordHash = hashPassword(password);
     const code = String(crypto.randomInt(100000, 1000000));
     const codeHash = hashOtpCode('signup', normalizedEmail, code);
+    const cleanNonce = typeof signupNonce === 'string' && signupNonce.trim()
+      ? signupNonce.trim().slice(0, 128)
+      : crypto.randomBytes(16).toString('hex');
     const now = Date.now();
     const createdAt = new Date(now).toISOString();
     const expiresAt = new Date(now + SIGNUP_CODE_TTL_MS).toISOString();
@@ -408,22 +410,23 @@ export const store = {
     );
 
     await getDb().execute(
-      `INSERT INTO email_verifications (email, name, password_hash, code_hash, attempts, expires_at, created_at)
-       VALUES (?, ?, ?, ?, 0, ?, ?)
+      `INSERT INTO email_verifications (email, name, password_hash, code_hash, signup_nonce, attempts, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, 0, ?, ?)
        ON CONFLICT (email) DO UPDATE SET
          name = EXCLUDED.name,
          password_hash = EXCLUDED.password_hash,
          code_hash = EXCLUDED.code_hash,
+         signup_nonce = EXCLUDED.signup_nonce,
          attempts = 0,
          expires_at = EXCLUDED.expires_at,
          created_at = EXCLUDED.created_at`,
-      [normalizedEmail, cleanName, passwordHash, codeHash, expiresAt, createdAt]
+      [normalizedEmail, cleanName, passwordHash, codeHash, cleanNonce, expiresAt, createdAt]
     );
 
-    return { email: normalizedEmail, name: cleanName, code, expiresAt };
+    return { email: normalizedEmail, name: cleanName, code, signupNonce: cleanNonce, expiresAt };
   },
 
-  async verifyEmailAndCreateTeacher({ email, code }) {
+  async verifyEmailAndCreateTeacher({ email, code, signupNonce = '' }) {
     const normalizedEmail = String(email || '').trim().toLowerCase();
     const cleanCode = String(code || '').replace(/\s+/g, '');
     if (!normalizedEmail || !/^\d{6}$/.test(cleanCode)) {
@@ -431,72 +434,82 @@ export const store = {
     }
 
     const db = getDb();
-    const row = await db.queryOne(
-      `SELECT * FROM email_verifications WHERE email = ?`,
-      [normalizedEmail]
-    );
-    if (!row) {
-      return { ok: false, error: 'No pending verification found for this email. Please request a new code.' };
-    }
-
-    if (Date.now() > Date.parse(row.expires_at)) {
-      await db.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
-      return { ok: false, error: 'Verification code has expired. Please request a new code.' };
-    }
-
-    if (Number(row.attempts || 0) >= SIGNUP_MAX_ATTEMPTS) {
-      await db.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
-      return { ok: false, error: 'Too many incorrect attempts. Please request a new verification code.' };
-    }
-
-    const submittedHash = hashOtpCode('signup', normalizedEmail, cleanCode);
-    const matches = safeEqualStrings(submittedHash, String(row.code_hash || ''));
-
-    if (!matches) {
-      await db.execute(
-        `UPDATE email_verifications SET attempts = attempts + 1 WHERE email = ?`,
+    return db.transaction(async (tx) => {
+      const lockClause = tx.dialect === 'postgres' ? ' FOR UPDATE' : '';
+      const row = await tx.queryOne(
+        `SELECT * FROM email_verifications WHERE email = ?${lockClause}`,
         [normalizedEmail]
       );
-      const updated = await db.queryOne(
-        `SELECT attempts FROM email_verifications WHERE email = ?`,
-        [normalizedEmail]
-      );
-      const nextAttempts = Number(updated?.attempts || SIGNUP_MAX_ATTEMPTS);
-      if (nextAttempts >= SIGNUP_MAX_ATTEMPTS) {
-        await db.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
+      if (!row) {
+        return { ok: false, error: 'No pending verification found for this email. Please request a new code.' };
+      }
+
+      if (Date.now() > Date.parse(row.expires_at)) {
+        await tx.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
+        return { ok: false, error: 'Verification code has expired. Please request a new code.' };
+      }
+
+      if (row.signup_nonce) {
+        const submittedNonce = typeof signupNonce === 'string' ? signupNonce.trim() : '';
+        if (!submittedNonce || !safeEqualStrings(submittedNonce, String(row.signup_nonce))) {
+          return {
+            ok: false,
+            error: 'Verification session changed or expired. Please request a new verification code in this browser.',
+          };
+        }
+      }
+
+      if (Number(row.attempts || 0) >= SIGNUP_MAX_ATTEMPTS) {
+        await tx.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
+        return { ok: false, error: 'Too many incorrect attempts. Please request a new verification code.' };
+      }
+
+      const submittedHash = hashOtpCode('signup', normalizedEmail, cleanCode);
+      const matches = safeEqualStrings(submittedHash, String(row.code_hash || ''));
+
+      if (!matches) {
+        const nextAttempts = Number(row.attempts || 0) + 1;
+        if (nextAttempts >= SIGNUP_MAX_ATTEMPTS) {
+          await tx.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
+          return {
+            ok: false,
+            error: 'Too many incorrect attempts. Please request a new verification code.',
+          };
+        }
+        await tx.execute(
+          `UPDATE email_verifications SET attempts = ? WHERE email = ?`,
+          [nextAttempts, normalizedEmail]
+        );
+        const remaining = SIGNUP_MAX_ATTEMPTS - nextAttempts;
         return {
           ok: false,
-          error: 'Too many incorrect attempts. Please request a new verification code.',
+          error: `Incorrect verification code. ${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} remaining.`,
         };
       }
-      const remaining = SIGNUP_MAX_ATTEMPTS - nextAttempts;
-      return {
-        ok: false,
-        error: `Incorrect verification code. ${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} remaining.`,
+
+      const existing = await tx.queryOne(
+        `SELECT id FROM teachers WHERE LOWER(email) = LOWER(?)`,
+        [normalizedEmail]
+      );
+      if (existing) {
+        await tx.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
+        return { ok: false, status: 409, error: 'An administrator account with this email already exists.' };
+      }
+
+      const nowMs = Date.now();
+      const teacher = {
+        id: `teacher_${crypto.randomBytes(6).toString('hex')}`,
+        name: row.name,
+        email: normalizedEmail,
+        role: 'admin',
+        passwordHash: row.password_hash,
+        hasPassword: true,
+        createdAt: new Date(nowMs).toISOString(),
+        trialEndsAt: new Date(nowMs + FREE_TRIAL_DAYS * DAY_MS).toISOString(),
+        subscriptionEndsAt: null,
+        subscriptionPlan: null,
       };
-    }
 
-    const existing = await this.findTeacherByEmail(normalizedEmail);
-    if (existing) {
-      await db.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
-      return { ok: false, status: 409, error: 'An administrator account with this email already exists.' };
-    }
-
-    const nowMs = Date.now();
-    const teacher = {
-      id: `teacher_${crypto.randomBytes(6).toString('hex')}`,
-      name: row.name,
-      email: normalizedEmail,
-      role: 'admin',
-      passwordHash: row.password_hash,
-      hasPassword: true,
-      createdAt: new Date(nowMs).toISOString(),
-      trialEndsAt: new Date(nowMs + FREE_TRIAL_DAYS * DAY_MS).toISOString(),
-      subscriptionEndsAt: null,
-      subscriptionPlan: null,
-    };
-
-    await db.transaction(async (tx) => {
       await tx.execute(
         `INSERT INTO teachers (id, name, email, role, password_hash, has_password, created_at, trial_ends_at)
          VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
@@ -511,9 +524,9 @@ export const store = {
         ]
       );
       await tx.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
-    });
 
-    return { ok: true, teacher };
+      return { ok: true, teacher };
+    });
   },
 
   async updateTeacherPassword(teacherId, newPassword) {
@@ -536,12 +549,15 @@ export const store = {
         );
         await tx.execute(`DELETE FROM email_verifications WHERE email = ?`, [normalizedEmail]);
         await tx.execute(
-          `DELETE FROM account_lockouts WHERE lock_key IN (?, ?, ?)`,
-          [normalizedEmail, `reset:${normalizedEmail}`, `del:${teacherId}`]
+          `DELETE FROM account_lockouts WHERE lock_key IN (?, ?, ?, ?)`,
+          [normalizedEmail, `reset:${normalizedEmail}`, `del:${teacherId}`, `pwchange:${teacherId}`]
         );
       } else {
         await tx.execute(`DELETE FROM support_reports WHERE teacher_id = ?`, [teacherId]);
-        await tx.execute(`DELETE FROM account_lockouts WHERE lock_key = ?`, [`del:${teacherId}`]);
+        await tx.execute(
+          `DELETE FROM account_lockouts WHERE lock_key IN (?, ?)`,
+          [`del:${teacherId}`, `pwchange:${teacherId}`]
+        );
       }
       await tx.execute(`DELETE FROM teacher_sessions WHERE teacher_id = ?`, [teacherId]);
       await tx.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
@@ -623,21 +639,27 @@ export const store = {
       return { ok: false, error: 'Invalid or expired reset code.' };
     }
     const tokenHash = hashResetCode(teacher.id, code);
-    const row = await getDb().queryOne(
-      `SELECT * FROM password_resets WHERE token_hash = ? AND teacher_id = ?`,
-      [tokenHash, teacher.id]
-    );
-    if (!row || row.used_at || Date.now() > Date.parse(row.expires_at)) {
-      return { ok: false, error: 'Invalid or expired reset code.' };
-    }
-
     const nowIso = new Date().toISOString();
-    const newHash = hashPassword(newPassword);
-    await getDb().transaction(async (tx) => {
-      await tx.execute(
-        `UPDATE password_resets SET used_at = ? WHERE token_hash = ?`,
-        [nowIso, tokenHash]
+
+    return getDb().transaction(async (tx) => {
+      const lockClause = tx.dialect === 'postgres' ? ' FOR UPDATE' : '';
+      const row = await tx.queryOne(
+        `SELECT * FROM password_resets WHERE token_hash = ? AND teacher_id = ?${lockClause}`,
+        [tokenHash, teacher.id]
       );
+      if (!row || row.used_at || Date.now() > Date.parse(row.expires_at)) {
+        return { ok: false, error: 'Invalid or expired reset code.' };
+      }
+
+      const burnRes = await tx.execute(
+        `UPDATE password_resets SET used_at = ? WHERE token_hash = ? AND teacher_id = ? AND used_at IS NULL`,
+        [nowIso, tokenHash, teacher.id]
+      );
+      if (burnRes.changes === 0) {
+        return { ok: false, error: 'Invalid or expired reset code.' };
+      }
+
+      const newHash = hashPassword(newPassword);
       await tx.execute(
         `UPDATE teachers SET password_hash = ?, has_password = 1 WHERE id = ?`,
         [newHash, teacher.id]
@@ -650,9 +672,9 @@ export const store = {
         `DELETE FROM teacher_sessions WHERE teacher_id = ?`,
         [teacher.id]
       );
-    });
 
-    return { ok: true, teacher };
+      return { ok: true, teacher };
+    });
   },
 
   // ==========================================
@@ -1002,9 +1024,7 @@ export const store = {
     const conditions = [];
     const params = [sessionId];
 
-    const cleanDeviceId = typeof deviceId === 'string' && VALID_DEVICE_ID_RE.test(deviceId.trim())
-      ? deviceId.trim()
-      : '';
+    const cleanDeviceId = normalizeDeviceId(deviceId);
     if (cleanDeviceId) {
       conditions.push('device_id = ?');
       params.push(cleanDeviceId);
@@ -1040,7 +1060,7 @@ export const store = {
     const trimmedId = sanitizeText(studentId, 40);
     const normalizedId = trimmedId.toUpperCase();
     const cleanName = sanitizeText(studentName, 100);
-    const cleanDeviceId = sanitizeText(deviceId || '', 80);
+    const cleanDeviceId = normalizeDeviceId(deviceId);
     const cleanNote = sanitizeText(note || '', 300);
 
     const existingStudent = await db.queryOne(
@@ -1345,68 +1365,106 @@ export const store = {
     const onlineCutoffMs = nowMs - 5 * 60 * 1000; // 5 minutes
     const dayCutoffMs = nowMs - 24 * 60 * 60 * 1000; // 24 hours
     const weekCutoffMs = nowMs - 7 * 24 * 60 * 60 * 1000; // 7 days
+    const onlineCutoffIso = new Date(onlineCutoffMs).toISOString();
+    const dayCutoffIso = new Date(dayCutoffMs).toISOString();
     const cleanOwnerEmail = String(ownerEmail || '').trim().toLowerCase();
 
-    const [teachers, classes, sessions, records, payments] = await Promise.all([
+    const [
+      teachers,
+      courseStatsRows,
+      sessionStatsRows,
+      liveSessionRows,
+      recordTotalsRow,
+      checkInsByTeacherRows,
+      paymentTotalsRow,
+    ] = await Promise.all([
       db.query(
         `SELECT id, name, email, role, created_at, last_seen_at, trial_ends_at, subscription_ends_at, subscription_plan FROM teachers`
       ),
-      db.query(`SELECT id, teacher_id, code, name, room FROM classes`),
-      db.query(`SELECT id, teacher_id, class_id, title, room, status, started_at, ended_at FROM sessions`),
-      db.query(`SELECT id, session_id, checked_in_at FROM records`),
-      db.query(`SELECT reference, teacher_id, amount_pesewas, currency, status, paid_at FROM payments`),
+      db.query(`SELECT teacher_id, COUNT(*) AS cnt FROM classes GROUP BY teacher_id`),
+      db.query(
+        `SELECT teacher_id,
+                COUNT(*) AS total_cnt,
+                COALESCE(SUM(CASE WHEN status IN ('active', 'paused') THEN 1 ELSE 0 END), 0) AS live_cnt
+         FROM sessions
+         GROUP BY teacher_id`
+      ),
+      db.query(
+        `SELECT s.id, s.title, s.status, s.room, s.started_at,
+                c.code AS class_code, c.name AS class_name, c.room AS class_room,
+                t.name AS teacher_name, t.email AS teacher_email,
+                COUNT(r.id) AS attendee_count
+         FROM sessions s
+         LEFT JOIN classes c ON c.id = s.class_id
+         LEFT JOIN teachers t ON t.id = s.teacher_id
+         LEFT JOIN records r ON r.session_id = s.id
+         WHERE s.status IN ('active', 'paused')
+         GROUP BY s.id, s.title, s.status, s.room, s.started_at,
+                  c.code, c.name, c.room, t.name, t.email
+         ORDER BY s.started_at DESC`
+      ),
+      db.queryOne(
+        `SELECT COUNT(*) AS total_cnt,
+                COALESCE(SUM(CASE WHEN checked_in_at >= ? THEN 1 ELSE 0 END), 0) AS today_cnt,
+                COALESCE(SUM(CASE WHEN checked_in_at >= ? THEN 1 ELSE 0 END), 0) AS last5_cnt
+         FROM records`,
+        [dayCutoffIso, onlineCutoffIso]
+      ),
+      db.query(
+        `SELECT s.teacher_id, COUNT(r.id) AS cnt
+         FROM records r
+         INNER JOIN sessions s ON s.id = r.session_id
+         GROUP BY s.teacher_id`
+      ),
+      db.queryOne(
+        `SELECT COUNT(*) AS cnt, COALESCE(SUM(amount_pesewas), 0) AS total_pesewas
+         FROM payments
+         WHERE status = 'success'`
+      ),
     ]);
 
-    const classById = new Map(classes.map((c) => [c.id, c]));
-    const teacherById = new Map(teachers.map((t) => [t.id, t]));
-    const recordCountBySession = new Map();
-    const checkInsByTeacher = new Map();
-    const sessionTeacherMap = new Map(sessions.map((s) => [s.id, s.teacher_id]));
-
-    let checkInsToday = 0;
-    let checkInsLast5Min = 0;
-    for (const r of records) {
-      recordCountBySession.set(r.session_id, (recordCountBySession.get(r.session_id) || 0) + 1);
-      const tId = sessionTeacherMap.get(r.session_id);
-      if (tId) {
-        checkInsByTeacher.set(tId, (checkInsByTeacher.get(tId) || 0) + 1);
-      }
-      const ts = r.checked_in_at ? Date.parse(r.checked_in_at) : 0;
-      if (ts >= dayCutoffMs) checkInsToday += 1;
-      if (ts >= onlineCutoffMs) checkInsLast5Min += 1;
-    }
-
     const coursesByTeacher = new Map();
-    for (const c of classes) {
-      coursesByTeacher.set(c.teacher_id, (coursesByTeacher.get(c.teacher_id) || 0) + 1);
+    let totalCourses = 0;
+    for (const row of courseStatsRows) {
+      const cnt = Number(row.cnt || 0);
+      coursesByTeacher.set(row.teacher_id, cnt);
+      totalCourses += cnt;
     }
 
     const sessionsByTeacher = new Map();
     const liveSessionsByTeacher = new Map();
-    const liveSessions = [];
-
-    for (const s of sessions) {
-      sessionsByTeacher.set(s.teacher_id, (sessionsByTeacher.get(s.teacher_id) || 0) + 1);
-      if (s.status === 'active' || s.status === 'paused') {
-        liveSessionsByTeacher.set(s.teacher_id, (liveSessionsByTeacher.get(s.teacher_id) || 0) + 1);
-        const cls = classById.get(s.class_id);
-        const owner = teacherById.get(s.teacher_id);
-        liveSessions.push({
-          id: s.id,
-          title: s.title,
-          status: s.status,
-          room: s.room || cls?.room || '',
-          startedAt: s.started_at,
-          classCode: cls?.code || '',
-          className: cls?.name || 'Course',
-          teacherName: owner?.name || 'Instructor',
-          teacherEmail: owner?.email || '',
-          attendeeCount: recordCountBySession.get(s.id) || 0,
-        });
-      }
+    let totalSessions = 0;
+    for (const row of sessionStatsRows) {
+      const cnt = Number(row.total_cnt || 0);
+      const liveCnt = Number(row.live_cnt || 0);
+      sessionsByTeacher.set(row.teacher_id, cnt);
+      liveSessionsByTeacher.set(row.teacher_id, liveCnt);
+      totalSessions += cnt;
     }
 
-    liveSessions.sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
+    const checkInsByTeacher = new Map();
+    for (const row of checkInsByTeacherRows) {
+      checkInsByTeacher.set(row.teacher_id, Number(row.cnt || 0));
+    }
+
+    const liveSessions = liveSessionRows.map((s) => ({
+      id: s.id,
+      title: s.title,
+      status: s.status,
+      room: s.room || s.class_room || '',
+      startedAt: s.started_at,
+      classCode: s.class_code || '',
+      className: s.class_name || 'Course',
+      teacherName: s.teacher_name || 'Instructor',
+      teacherEmail: s.teacher_email || '',
+      attendeeCount: Number(s.attendee_count || 0),
+    }));
+
+    const checkInsToday = Number(recordTotalsRow?.today_cnt || 0);
+    const checkInsLast5Min = Number(recordTotalsRow?.last5_cnt || 0);
+    const totalCheckIns = Number(recordTotalsRow?.total_cnt || 0);
+    const successfulPaymentsCount = Number(paymentTotalsRow?.cnt || 0);
+    const totalRevenuePesewas = Number(paymentTotalsRow?.total_pesewas || 0);
 
     let onlineNow = 0;
     let activeToday = 0;
@@ -1415,15 +1473,6 @@ export const store = {
     let activePaidCount = 0;
     let trialingCount = 0;
     let expiredCount = 0;
-
-    let totalRevenuePesewas = 0;
-    let successfulPaymentsCount = 0;
-    for (const p of payments) {
-      if (p.status === 'success') {
-        totalRevenuePesewas += Number(p.amount_pesewas) || 0;
-        successfulPaymentsCount += 1;
-      }
-    }
 
     const users = teachers.map((t) => {
       const lastSeenMs = t.last_seen_at ? Date.parse(t.last_seen_at) : 0;
@@ -1482,11 +1531,11 @@ export const store = {
         activeWeek,
         newUsersWeek,
         liveSessionsCount: liveSessions.length,
-        totalCourses: classes.length,
-        totalSessions: sessions.length,
+        totalCourses,
+        totalSessions,
         checkInsToday,
         checkInsLast5Min,
-        totalCheckIns: records.length,
+        totalCheckIns,
         activePaidCount,
         trialingCount,
         expiredCount,
@@ -1521,7 +1570,7 @@ export const store = {
     await db.execute(`DELETE FROM claim_tickets WHERE expires_at < ?`, [cleanupCutoffIso]);
 
     const ticketId = `tkt_${crypto.randomBytes(16).toString('base64url')}`;
-    const cleanDeviceId = typeof deviceId === 'string' ? deviceId.slice(0, 80) : '';
+    const cleanDeviceId = normalizeDeviceId(deviceId);
 
     await db.execute(
       `INSERT INTO claim_tickets (
@@ -1594,7 +1643,7 @@ export const store = {
       };
     }
 
-    if (row.device_id && (typeof deviceId !== 'string' || row.device_id !== deviceId)) {
+    if (row.device_id && normalizeDeviceId(deviceId) !== row.device_id) {
       return {
         valid: false,
         error: 'Device verification mismatch. Please scan the live QR code directly on your own phone.',
@@ -1869,44 +1918,43 @@ export const store = {
       return { ok: false, error: 'Enter the 6-digit confirmation code sent to your email.' };
     }
     const db = getDb();
-    const row = await db.queryOne(
-      `SELECT * FROM account_delete_otps WHERE teacher_id = ?`,
-      [teacherId]
-    );
-    if (!row) {
-      return { ok: false, error: 'No deletion code found. Please request a fresh code.' };
-    }
-    if (Date.now() > Date.parse(row.expires_at)) {
-      await db.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
-      return { ok: false, error: 'Deletion code expired. Please request a new code.' };
-    }
-    if (Number(row.attempts || 0) >= DELETE_OTP_MAX_ATTEMPTS) {
-      await db.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
-      return { ok: false, error: 'Too many invalid attempts. Please request a new code.' };
-    }
-    const candidateHash = hashOtpCode('delete-account', teacherId, cleanCode);
-    if (!safeEqualStrings(candidateHash, String(row.code_hash || ''))) {
-      await db.execute(
-        `UPDATE account_delete_otps SET attempts = attempts + 1 WHERE teacher_id = ?`,
+    return db.transaction(async (tx) => {
+      const lockClause = tx.dialect === 'postgres' ? ' FOR UPDATE' : '';
+      const row = await tx.queryOne(
+        `SELECT * FROM account_delete_otps WHERE teacher_id = ?${lockClause}`,
         [teacherId]
       );
-      const updated = await db.queryOne(
-        `SELECT attempts FROM account_delete_otps WHERE teacher_id = ?`,
-        [teacherId]
-      );
-      const attempts = Number(updated?.attempts || DELETE_OTP_MAX_ATTEMPTS);
-      if (attempts >= DELETE_OTP_MAX_ATTEMPTS) {
-        await db.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
+      if (!row) {
+        return { ok: false, error: 'No deletion code found. Please request a fresh code.' };
+      }
+      if (Date.now() > Date.parse(row.expires_at)) {
+        await tx.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
+        return { ok: false, error: 'Deletion code expired. Please request a new code.' };
+      }
+      if (Number(row.attempts || 0) >= DELETE_OTP_MAX_ATTEMPTS) {
+        await tx.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
         return { ok: false, error: 'Too many invalid attempts. Please request a new code.' };
       }
-      const remaining = DELETE_OTP_MAX_ATTEMPTS - attempts;
-      return {
-        ok: false,
-        error: `Invalid deletion code. ${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} left.`,
-      };
-    }
-    await db.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
-    return { ok: true };
+      const candidateHash = hashOtpCode('delete-account', teacherId, cleanCode);
+      if (!safeEqualStrings(candidateHash, String(row.code_hash || ''))) {
+        const attempts = Number(row.attempts || 0) + 1;
+        if (attempts >= DELETE_OTP_MAX_ATTEMPTS) {
+          await tx.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
+          return { ok: false, error: 'Too many invalid attempts. Please request a new code.' };
+        }
+        await tx.execute(
+          `UPDATE account_delete_otps SET attempts = ? WHERE teacher_id = ?`,
+          [attempts, teacherId]
+        );
+        const remaining = DELETE_OTP_MAX_ATTEMPTS - attempts;
+        return {
+          ok: false,
+          error: `Invalid deletion code. ${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} left.`,
+        };
+      }
+      await tx.execute(`DELETE FROM account_delete_otps WHERE teacher_id = ?`, [teacherId]);
+      return { ok: true };
+    });
   },
 
   // ==========================================
