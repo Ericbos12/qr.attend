@@ -1,3 +1,7 @@
+/**
+ * Loads environment variables from the project root .env file into process.env
+ * without overwriting variables already set in the environment.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
