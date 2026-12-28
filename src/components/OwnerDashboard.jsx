@@ -1,3 +1,6 @@
+/**
+ * Platform owner console for reviewing instructor accounts, billing status, and usage metrics.
+ */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
