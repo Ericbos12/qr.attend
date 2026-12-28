@@ -1,3 +1,6 @@
+/**
+ * First-run onboarding modal introducing instructors to QR attendance workflows.
+ */
 import React from 'react';
 import { QrCode, BookOpen, Download, ShieldCheck, ArrowRight, X } from 'lucide-react';
 import { MotionModal, StaggerGroup, StaggerItem } from '../motion';
