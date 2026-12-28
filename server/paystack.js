@@ -1,3 +1,6 @@
+/**
+ * Paystack billing plans, transaction initialization, and webhook signature verification.
+ */
 import crypto from 'node:crypto';
 
 const PAYSTACK_API_BASE = 'https://api.paystack.co';
