@@ -1,3 +1,6 @@
+/**
+ * Toast notification provider and confirmation dialog context helpers.
+ */
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { CheckCircle2, AlertCircle, Info, X, AlertTriangle } from 'lucide-react';
