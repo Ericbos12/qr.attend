@@ -29,3 +29,10 @@ See `.env.example`:
 - **Build Command**: `npm run build`
 - **Health Check Path**: `/api/health`
 - **Local Development**: `npm run dev:server` + `npm run dev:client` (Node.js `>= 22.5.0`)
+
+## Project Structure
+- `src/` — React + Vite frontend (AttendLoop dashboard, projector, student check-in)
+- `server/` — Express API, authentication, database abstraction, and email/billing helpers
+- `api/` — Vercel serverless entry point wrapping the Express app
+- `public/` — Static assets, PWA icons, manifest, `robots.txt`, and `sitemap.xml`
+- `ricloop-site/` — Standalone marketing site for `ricloop.site`
