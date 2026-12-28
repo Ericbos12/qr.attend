@@ -1,3 +1,6 @@
+/**
+ * Shared Motion animation primitives, easing constants, and accessible wrappers.
+ */
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
