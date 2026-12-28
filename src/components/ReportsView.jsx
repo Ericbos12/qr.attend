@@ -1,3 +1,6 @@
+/**
+ * Attendance reporting view with course/date filters, summary rates, and CSV export.
+ */
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Download, Search, FileSpreadsheet, RotateCcw, Lock, CreditCard, FileDown, Loader2 } from 'lucide-react';
