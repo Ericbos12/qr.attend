@@ -1,3 +1,6 @@
+/**
+ * Instructor dashboard for creating sessions, managing courses, and monitoring live check-ins.
+ */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import QRCode from 'qrcode';
