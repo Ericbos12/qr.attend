@@ -1,3 +1,6 @@
+/**
+ * Session detail view listing check-in records with status overrides and export options.
+ */
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
