@@ -1,3 +1,6 @@
+/**
+ * Authentication view handling instructor sign-in, registration, OTP verification, and password reset.
+ */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
