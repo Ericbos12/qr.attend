@@ -1,3 +1,7 @@
+/**
+ * Data access layer for teachers, courses, sessions, attendance records, and billing.
+ * Abstracts persistence over the active SQLite or PostgreSQL database connection.
+ */
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { hashPassword, hashOtpCode, normalizeDeviceId, safeEqualStrings, sanitizeText, sanitizeMultilineText } from './auth.js';
