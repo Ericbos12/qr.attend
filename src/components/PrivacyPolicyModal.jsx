@@ -1,3 +1,6 @@
+/**
+ * Modal displaying the AttendLoop privacy policy.
+ */
 import React from 'react';
 import { motion } from 'motion/react';
 import { X, ShieldCheck, ArrowLeft } from 'lucide-react';
