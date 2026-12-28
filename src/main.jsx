@@ -1,3 +1,6 @@
+/**
+ * React application entrypoint. Mounts App and initializes PWA registration.
+ */
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
