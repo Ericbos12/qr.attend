@@ -1,3 +1,7 @@
+/**
+ * Root application component managing routing between the landing page,
+ * student check-in flow, teacher dashboard, projector view, and owner console.
+ */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MotionConfig, motion } from 'motion/react';
 import { Analytics } from '@vercel/analytics/react';
