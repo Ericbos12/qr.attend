@@ -1,3 +1,6 @@
+/**
+ * Reusable AttendLoop brand logo mark and wordmark component.
+ */
 import React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { EASE_OUT, SPRING_MICRO } from '../motion';
