@@ -1,3 +1,6 @@
+/**
+ * GSAP + ScrollTrigger registration helper for scroll-driven animations.
+ */
 import { useEffect, useLayoutEffect } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
