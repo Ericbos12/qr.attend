@@ -1,3 +1,6 @@
+/**
+ * Subscription billing view displaying active plan status, trial details, and Paystack checkout.
+ */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Check, LogOut, MonitorDown, RefreshCw } from 'lucide-react';
