@@ -1,3 +1,6 @@
+/**
+ * Public marketing landing page for AttendLoop.
+ */
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useGsapContext } from '../gsap';
