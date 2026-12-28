@@ -1,3 +1,6 @@
+/**
+ * Modal guiding users through installing AttendLoop as a Progressive Web App (PWA).
+ */
 import React from 'react';
 import { CheckCircle2, Download, Monitor, Share, Smartphone, X } from 'lucide-react';
 import { MotionModal } from '../motion';
