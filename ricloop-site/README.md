@@ -22,3 +22,6 @@ Open the local URL printed by Vite (usually `http://localhost:5173`). The contac
    - `RESEND_TEMPLATE_ID` — published Resend template ID or alias (default: `ricloop-contact-inquiry`)
 4. Attach your custom domain `ricloop.site` (and `www.ricloop.site`).
 5. In your AttendLoop Vercel project, attach the subdomain `attend.ricloop.site`.
+
+## Build Script
+- `npm run build` compiles the Motion bundle via Vite and copies static HTML/CSS/asset files into `dist/`.
