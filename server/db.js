@@ -1,3 +1,7 @@
+/**
+ * Database bootstrap and schema management.
+ * Supports PostgreSQL (via DATABASE_URL) and local SQLite fallback.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
