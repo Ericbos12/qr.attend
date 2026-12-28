@@ -1,3 +1,6 @@
+/**
+ * Mobile-friendly student check-in form tied to a rotating QR scan ticket.
+ */
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AlertCircle } from 'lucide-react';
