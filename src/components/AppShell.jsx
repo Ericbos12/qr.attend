@@ -1,3 +1,6 @@
+/**
+ * Shared application shell with responsive navigation, sidebar, and header chrome.
+ */
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
