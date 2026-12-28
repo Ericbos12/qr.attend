@@ -1,3 +1,7 @@
+/**
+ * AttendLoop Express API server and static frontend host.
+ * Handles authentication, sessions, QR check-in, reports, billing, and owner routes.
+ */
 import './env.js';
 import express from 'express';
 import crypto from 'node:crypto';
