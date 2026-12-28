@@ -1,4 +1,8 @@
 
+/**
+ * Authentication, password hashing, OTP verification, and session token helpers.
+ * Requires ATTENDLOOP_SECRET (or legacy ATTENDQR_SECRET) of at least 32 bytes.
+ */
 import crypto from 'node:crypto';
 
 // ============================================================
