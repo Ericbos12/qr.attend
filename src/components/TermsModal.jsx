@@ -1,3 +1,6 @@
+/**
+ * Modal displaying the AttendLoop terms of service.
+ */
 import React from 'react';
 import { motion } from 'motion/react';
 import { X, FileText, ArrowLeft } from 'lucide-react';
