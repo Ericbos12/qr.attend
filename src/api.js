@@ -1,3 +1,7 @@
+/**
+ * Client-side API wrapper and local storage helpers for AttendLoop.
+ * Manages CSRF/session requests, device identifiers, and student profile caching.
+ */
 const LEGACY_TOKEN_KEY = 'attendqr_teacher_token';
 const DEVICE_KEY = 'attendqr_student_device_id';
 const STUDENT_PROFILE_KEY = 'attendqr_student_profile';
