@@ -1,3 +1,7 @@
+/**
+ * Transactional email delivery helpers for OTP codes, password resets, and notifications.
+ * Uses SMTP when configured via environment variables.
+ */
 import nodemailer from 'nodemailer';
 
 let cachedTransporter = null;
