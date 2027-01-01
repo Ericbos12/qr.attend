@@ -56,7 +56,7 @@ export function getBillingPlans() {
     {
       code: 'semester',
       name: 'Semester Pass',
-      summary: 'Full-term coverage with classroom geofencing and semester analytics.',
+      summary: 'Full-term coverage with semester attendance reports and bulk exports.',
       currency: 'GHS',
       symbol: 'GH₵',
       amountGhs: semesterGhs,
@@ -67,7 +67,6 @@ export function getBillingPlans() {
       includesHeader: 'Everything in Monthly Pass, plus',
       features: [
         '5 full months of uninterrupted coverage in one payment',
-        'Classroom GPS geofencing to verify in-room presence',
         'Cross-session Attendance Reports & student rate analytics',
         'Bulk semester CSV & official PDF summary reports',
         'Priority support for course and session issues',

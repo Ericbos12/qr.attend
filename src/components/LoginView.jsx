@@ -45,7 +45,7 @@ const COPY = {
       },
       {
         bold: 'One phone per session:',
-        text: 'Device locking and optional classroom GPS stop students from signing in for absent friends.',
+        text: 'Device locking stops students from signing in for absent friends.',
       },
       {
         bold: 'Clean CSV & PDF registers:',
@@ -57,7 +57,7 @@ const COPY = {
       'Add a course, start a session, and project the QR code on screen. Students scan with their phone camera and appear on your list, ready to export to CSV or PDF.',
     calloutMeta: 'AttendLoop by Ricloop · Built for university lectures, labs, and classrooms',
     trustLabel: '30-day free trial included on every instructor account',
-    badges: ['Rotating QR', 'Device Lock', 'Optional GPS', 'CSV & PDF'],
+    badges: ['Rotating QR', 'Device Lock', 'Live Projector', 'CSV & PDF'],
     signupTitle: 'Create your account',
     signupSubtitle: 'Includes a 30-day free trial. No payment required today.',
     firstName: 'First Name',
@@ -131,7 +131,7 @@ const COPY = {
       },
       {
         bold: 'Protection anti-fraude intégrée :',
-        text: 'Verrouillage d’un appareil par session et rayon GPS optionnel pour confirmer la présence en salle.',
+        text: 'Verrouillage d’un appareil par session pour empêcher les pointages en double.',
       },
       {
         bold: 'Registres en direct et export CSV en 1 clic :',
@@ -143,7 +143,7 @@ const COPY = {
       'Créez un cours, lancez une session en direct et projetez le QR code rotatif. Les étudiants scannent et s’affichent immédiatement sur votre registre, prêt pour l’export CSV.',
     calloutMeta: 'AttendLoop par Ricloop · Conçu pour les cours universitaires, TD et salles de classe',
     trustLabel: 'Essai gratuit de 30 jours inclus avec chaque compte enseignant',
-    badges: ['QR Codes Rotatifs', 'Verrou Anti-Proxy', 'Rayon GPS Optionnel', 'Exports CSV'],
+    badges: ['QR Codes Rotatifs', 'Verrou Anti-Proxy', 'Projecteur Live', 'Exports CSV'],
     signupTitle: 'Créer votre compte',
     signupSubtitle: 'Inclut un essai gratuit de 30 jours. Aucun paiement requis aujourd’hui.',
     firstName: 'Prénom',
@@ -217,7 +217,7 @@ const COPY = {
       },
       {
         bold: 'Bloqueo antifraude automático:',
-        text: 'Un dispositivo por sesión y radio GPS opcional para confirmar que están dentro del aula.',
+        text: 'Un dispositivo por sesión para evitar registros duplicados por compañeros ausentes.',
       },
       {
         bold: 'Listas en vivo y exportación CSV en 1 clic:',
@@ -229,7 +229,7 @@ const COPY = {
       'Crea un curso, inicia una sesión en vivo y proyecta el QR rotativo. Los estudiantes escanean y aparecen de inmediato en tu lista, lista para exportar a CSV.',
     calloutMeta: 'AttendLoop de Ricloop · Diseñado para clases universitarias, laboratorios y aulas',
     trustLabel: 'Prueba gratuita de 30 días incluida en cada cuenta de instructor',
-    badges: ['Códigos QR Rotativos', 'Bloqueo Anti-Proxy', 'Radio GPS Opcional', 'Exportación CSV'],
+    badges: ['Códigos QR Rotativos', 'Bloqueo Anti-Proxy', 'Vista Proyector', 'Exportación CSV'],
     signupTitle: 'Crea tu cuenta',
     signupSubtitle: 'Incluye una prueba gratuita de 30 días. Sin pago hoy.',
     firstName: 'Nombre',

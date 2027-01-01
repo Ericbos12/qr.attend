@@ -49,8 +49,7 @@ function TermsBody() {
             </li>
             <li>
               <strong>Semester Pass (150 days / 5 months):</strong> Everything in Monthly Pass, plus
-              Classroom GPS geofencing, cross-session Attendance Reports &amp; analytics, and bulk
-              semester CSV exports.
+              cross-session Attendance Reports &amp; analytics, and bulk semester CSV &amp; PDF exports.
             </li>
           </ul>
         </li>
@@ -97,7 +96,7 @@ function TermsBody() {
           with institutional rules and applicable data protection laws.
         </li>
         <li>
-          You agree not to misuse the platform, attempt to bypass QR anti-cheat, device-lock, geofencing,
+          You agree not to misuse the platform, attempt to bypass QR anti-cheat, device-lock,
           or plan controls, probe or disrupt our servers, or submit false attendance data.
         </li>
       </ul>
@@ -105,7 +104,7 @@ function TermsBody() {
       <h3>6. Availability, Data Export &amp; Account Deletion</h3>
       <p>
         We strive to keep AttendLoop reliable and available, but the service is provided &ldquo;as is&rdquo;
-        without warranty of uninterrupted uptime or exact device GPS accuracy. You may export your
+        without warranty of uninterrupted uptime. You may export your
         attendance records as CSV at any time while access is active, and you may permanently delete your
         account and associated data from the Account menu. We may suspend or terminate accounts that
         violate these terms or engage in payment fraud.

@@ -36,7 +36,7 @@ import {
   signCookieValue,
   verifyCookieValue,
 } from './auth.js';
-import { getClientIp, getLocalLanIp, haversineDistanceMeters } from './network.js';
+import { getClientIp, getLocalLanIp } from './network.js';
 import {
   isEmailConfigured,
   sendSignupVerificationEmail,
@@ -232,7 +232,7 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), payment=(), usb=(), geolocation=(self)');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), payment=(), usb=(), geolocation=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
@@ -1833,7 +1833,6 @@ app.post(
       rotateIntervalSec = 8,
       preventDuplicateDevice = true,
       lateAfterMinutes = null,
-      geoLock = null,
     } = req.body || {};
     if (typeof classId !== 'string' || !classId.trim()) {
       return res.status(404).json({ error: 'Course not found.' });
@@ -1841,12 +1840,6 @@ app.post(
     const cls = await store.getClassById(classId);
     if (!cls || cls.teacherId !== req.teacher.id) {
       return res.status(404).json({ error: 'Course not found.' });
-    }
-    if (geoLock && !hasSemesterFeatures(req.billing)) {
-      return res.status(403).json({
-        error: 'Classroom GPS geofencing requires the Semester Pass. Upgrade in Billing to unlock it.',
-        code: 'SEMESTER_PLAN_REQUIRED',
-      });
     }
     const session = await store.createSession({
       teacherId: req.teacher.id,
@@ -1856,7 +1849,7 @@ app.post(
       rotateIntervalSec,
       preventDuplicateDevice,
       lateAfterMinutes,
-      geoLock,
+      geoLock: null,
     });
     res.status(201).json({ session: await sanitizeSession(session) });
   })
@@ -1914,13 +1907,7 @@ app.patch(
     if (!session || session.teacherId !== req.teacher.id) {
       return res.status(404).json({ error: 'Session not found.' });
     }
-    if (req.body?.geoLock && !hasSemesterFeatures(req.billing)) {
-      return res.status(403).json({
-        error: 'Classroom GPS geofencing requires the Semester Pass. Upgrade in Billing to unlock it.',
-        code: 'SEMESTER_PLAN_REQUIRED',
-      });
-    }
-    const updated = await store.updateSession(session.id, req.body || {});
+    const updated = await store.updateSession(session.id, { ...(req.body || {}), geoLock: null });
     const safe = await sanitizeSession(updated);
     broadcastSessionEvent(session.id, 'session_update', safe);
     res.json({ session: safe });
@@ -2329,8 +2316,6 @@ app.post(
         className: cls?.name || '',
         teacherName: teacher?.name || 'Instructor',
         lateAfterMinutes: session.lateAfterMinutes,
-        geoLockRequired: Boolean(session.geoLock),
-        geoRadiusMeters: session.geoLock?.radiusMeters || null,
       },
     });
   })
@@ -2340,16 +2325,10 @@ app.post(
   '/api/public/checkin',
   checkinRateLimit,
   asyncHandler(async (req, res) => {
-    const { ticketId, studentId, studentName, deviceId, coords, consentAccepted } = req.body || {};
+    const { ticketId, studentId, studentName, deviceId } = req.body || {};
     const cleanDeviceId = normalizeDeviceId(deviceId);
     const cleanStudentId = sanitizeText(studentId, 40);
     const cleanStudentName = sanitizeText(studentName, 100);
-
-    if (consentAccepted !== true) {
-      return res.status(400).json({
-        error: 'Please review and confirm your privacy consent before submitting attendance.',
-      });
-    }
 
     if (!cleanStudentId || !cleanStudentName) {
       return res.status(400).json({ error: 'Please enter both your Student ID and Full Name.' });
@@ -2380,44 +2359,6 @@ app.post(
     }
     if (session.status === 'ended') {
       return res.status(403).json({ error: 'This attendance session has closed.' });
-    }
-
-    if (session.geoLock) {
-      const lat = Number(coords?.lat);
-      const lng = Number(coords?.lng);
-      if (
-        !coords ||
-        !Number.isFinite(lat) ||
-        !Number.isFinite(lng) ||
-        lat < -90 ||
-        lat > 90 ||
-        lng < -180 ||
-        lng > 180
-      ) {
-        return res.status(403).json({
-          error:
-            'Location verification is required for this session. Allow location access in your browser and retry.',
-          code: 'LOCATION_REQUIRED',
-        });
-      }
-      const distance = haversineDistanceMeters(session.geoLock.lat, session.geoLock.lng, lat, lng);
-      const rawAccuracy = Number(coords?.accuracy);
-      const accuracyAllowance =
-        Number.isFinite(rawAccuracy) && rawAccuracy > 0 && rawAccuracy <= 350
-          ? Math.min(120, Math.round(rawAccuracy * 0.5))
-          : 0;
-      const effectiveLimit = session.geoLock.radiusMeters + accuracyAllowance;
-      if (distance > effectiveLimit) {
-        // Cap failed geo probes per ticket (max 4) and never disclose exact meter distance
-        // so remote callers cannot trilaterate the classroom coordinates.
-        const geoFail = await store.recordClaimTicketGeoFailure(ticketId, 4);
-        return res.status(403).json({
-          error: geoFail.burned
-            ? 'Location check failed: your device appears to be outside the classroom area. Move closer or ask your instructor to verify the room GPS pin, then scan the live QR code again.'
-            : 'Location check failed: your device appears to be outside the classroom area. Move near a window, enable Precise Location, and retry.',
-          code: geoFail.burned ? 'TICKET_USED' : 'OUTSIDE_CLASSROOM_GPS',
-        });
-      }
     }
 
     const buildAlreadyRecordedResponse = (existing, cls) => {

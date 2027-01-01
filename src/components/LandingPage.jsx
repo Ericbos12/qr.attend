@@ -13,7 +13,6 @@ import {
   Download,
   FileSpreadsheet,
   Lock,
-  MapPin,
   Menu,
   QrCode,
   ShieldCheck,
@@ -64,7 +63,7 @@ const COMPARE_ROWS = [
   {
     task: 'Friends signing for absent classmates',
     before: 'Easy to scribble an extra name on paper',
-    after: 'Rotating QR, one phone per session, optional GPS pin',
+    after: 'Rotating QR codes and one phone per session',
   },
   {
     task: 'Tracking who walked in late',
@@ -105,7 +104,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'What if a student sends a screenshot of the QR code on WhatsApp?',
-    a: 'The QR code changes every 5 to 30 seconds and only gives a short single-use ticket. With one-device locking and optional 75m classroom GPS turned on, forwarded screenshots expire before they can be used.',
+    a: 'The QR code changes every 5 to 30 seconds and only gives a short single-use ticket. With one-device locking turned on, forwarded screenshots expire before they can be used.',
   },
   {
     q: 'Can I add AttendLoop to my laptop desktop?',
@@ -246,7 +245,7 @@ function HeroShowcase() {
             <div className="lp-feed-head">
               <div>
                 <div className="lp-feed-title">Today’s register</div>
-                <div className="lp-feed-sub">48 checked in · 75m GPS active</div>
+                <div className="lp-feed-sub">48 checked in · Device lock on</div>
               </div>
               <span className="lp-feed-count tnum">48</span>
             </div>
@@ -282,7 +281,7 @@ function HeroShowcase() {
         <div className="lp-phone-student">Ama Osei</div>
         <div className="lp-phone-id mono">10948211 · 08:01</div>
         <div className="lp-phone-loc">
-          <MapPin size={11} /> 14m from room · Verified
+          <ShieldCheck size={11} /> Device verified
         </div>
       </div>
     </motion.div>
@@ -624,8 +623,8 @@ export default function LandingPage({ onNavigate }) {
               <span>One device per session</span>
             </li>
             <li>
-              <MapPin size={16} aria-hidden="true" />
-              <span>Optional 75m GPS radius</span>
+              <Clock size={16} aria-hidden="true" />
+              <span>5–30s rotating QR codes</span>
             </li>
             <li>
               <Download size={16} aria-hidden="true" />
@@ -683,7 +682,7 @@ export default function LandingPage({ onNavigate }) {
                 <h3>Stop screenshots and proxy signing</h3>
                 <p>
                   A student in a hostel shouldn’t be able to check in using a photo from a group chat.
-                  AttendLoop checks the code, the phone, and optionally the room location before recording a name.
+                  AttendLoop checks the rotating code and device before recording a name.
                 </p>
                 <ul className="lp-ticks">
                   <li>
@@ -696,7 +695,7 @@ export default function LandingPage({ onNavigate }) {
                   </li>
                   <li>
                     <Check size={16} aria-hidden="true" />
-                    <span>Optional classroom GPS radius confirms students are inside the room</span>
+                    <span>Automatic Present and Late cutoffs timestamp every arrival</span>
                   </li>
                 </ul>
               </div>
@@ -706,7 +705,7 @@ export default function LandingPage({ onNavigate }) {
                   <span className="lp-guard-dot is-ok" aria-hidden="true" />
                   <div className="lp-guard-text">
                     <strong>Ama Osei · 10948211</strong>
-                    <span>Valid QR slice · Unique device · 14m from room</span>
+                    <span>Valid QR slice · Unique device verified</span>
                   </div>
                   <span className="lp-pill-status is-present">Present</span>
                 </div>
@@ -898,7 +897,7 @@ export default function LandingPage({ onNavigate }) {
                 <ul className="lp-price-list">
                   <li><Check size={15} /> Unlimited courses and sessions</li>
                   <li><Check size={15} /> Rotating QR and device lock</li>
-                  <li><Check size={15} /> Classroom GPS geofencing</li>
+                  <li><Check size={15} /> Live projector &amp; Present/Late tracking</li>
                   <li><Check size={15} /> Reports, CSV &amp; PDF exports</li>
                 </ul>
                 <button
@@ -943,13 +942,13 @@ export default function LandingPage({ onNavigate }) {
                     <span className="lp-price-num tnum">GH₵200</span>
                     <span className="lp-price-period">/ 5 months</span>
                   </div>
-                  <p>Covers a full semester (150 days) with GPS and analytics.</p>
+                  <p>Covers a full semester (150 days) with reports and bulk exports.</p>
                 </div>
                 <ul className="lp-price-list">
                   <li><Check size={15} /> Everything in Monthly Pass for 5 months</li>
-                  <li><Check size={15} /> Classroom GPS radius verification</li>
                   <li><Check size={15} /> Cross-session attendance reports</li>
                   <li><Check size={15} /> Bulk semester CSV &amp; PDF exports</li>
+                  <li><Check size={15} /> Priority support</li>
                 </ul>
                 <button
                   type="button"

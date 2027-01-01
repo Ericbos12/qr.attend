@@ -13,7 +13,6 @@ import {
   Download,
   FileDown,
   Loader2,
-  MapPinOff,
   Maximize2,
   Minimize2,
   Eye,
@@ -260,23 +259,6 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
       .catch(() => {});
   }, [scanUrl]);
 
-  async function disableGeoLock() {
-    if (!session?.geoLock) return;
-    const ok = await confirm({
-      title: 'Turn Off GPS Lock',
-      message: 'Remove the classroom GPS requirement for this live session? Rotating QR and one-device-per-session protection remain active.',
-      confirmLabel: 'Turn Off GPS',
-    });
-    if (!ok) return;
-    try {
-      const { session: updated } = await api.updateSession(session.id, { geoLock: null });
-      setSession(updated);
-      toast('GPS lock turned off for this session', 'info');
-    } catch (err) {
-      toast(err.message || 'Could not update GPS setting.', 'error');
-    }
-  }
-
   async function togglePause() {
     if (!session) return;
     const nextStatus = session.status === 'active' ? 'paused' : 'active';
@@ -394,17 +376,6 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
           >
             {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>
-
-          {session.status !== 'ended' && session.geoLock && (
-            <button
-              type="button"
-              className="btn btn-sm proj-btn"
-              onClick={disableGeoLock}
-              title={`GPS lock active (${session.geoLock.radiusMeters}m) — click to turn off if students have signal issues`}
-            >
-              <MapPinOff size={13} /> GPS {session.geoLock.radiusMeters}m
-            </button>
-          )}
 
           {session.status !== 'ended' && (
             <>

@@ -39,15 +39,13 @@ function PrivacyPolicyBody() {
           </strong>
         </li>
         <li>
-          <strong>Anti-fraud signals, cookies &amp; optional GPS (minimized):</strong> We use strictly
+          <strong>Anti-fraud signals &amp; cookies (minimized):</strong> We use strictly
           necessary first-party <code>HttpOnly</code> cookies to keep instructors signed in securely,
           protect the Owner 2FA gate, and assign a random 30-day device identifier
           that prevents duplicate check-ins from one phone. Students may optionally choose to save their
           Student ID and full name locally in their own browser for faster check-ins (clearable anytime).
           IP addresses are used strictly for rate limiting and are <strong>not</strong> stored in
-          attendance records. If an instructor enables optional Classroom GPS Radius, the classroom pin
-          is stored with that session while retained, whereas student GPS coordinates are verified once
-          in memory at check-in and are <strong>never stored or tracked</strong>.
+          attendance records.
         </li>
         <li>
           <strong>Operational presence &amp; support reports:</strong> Instructor accounts record a
@@ -65,8 +63,7 @@ function PrivacyPolicyBody() {
       </p>
       <ul>
         <li>
-          <strong>Consent:</strong> Instructor account registration and student
-          check-in submission.
+          <strong>Consent:</strong> Instructor account registration.
         </li>
         <li>
           <strong>Contract performance &amp; billing:</strong> Processing pass purchases, extending access

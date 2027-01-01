@@ -59,7 +59,7 @@ const FREE_TRIAL_CARD = {
     'Full access to every feature for 30 days',
     'Unlimited courses and live attendance sessions',
     'Auto-rotating anti-screenshot QR codes',
-    'Classroom GPS geofencing & live projector view',
+    'Live projector view with automatic Present & Late tracking',
     'Attendance Reports & CSV / PDF exports',
     'Manual check-in and record editing',
   ],

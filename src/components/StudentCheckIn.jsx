@@ -11,7 +11,6 @@ import {
   getSavedStudentProfile,
   saveStudentProfile,
 } from '../api';
-import { getBestGeoPosition } from '../geo';
 import {
   AnimatedCheckmark,
   EASE_OUT,
@@ -22,7 +21,6 @@ import {
   StaggerItem,
 } from '../motion';
 import BrandLogo from './BrandLogo';
-import PrivacyPolicyModal from './PrivacyPolicyModal';
 import { useGsapContext } from '../gsap';
 
 export default function StudentCheckIn({ onGoHome }) {
@@ -32,8 +30,6 @@ export default function StudentCheckIn({ onGoHome }) {
   const [studentName, setStudentName] = useState(saved?.studentName || '');
   const [hasSavedProfile, setHasSavedProfile] = useState(Boolean(saved?.studentId || saved?.studentName));
   const [rememberProfile, setRememberProfile] = useState(Boolean(saved?.studentId || saved?.studentName));
-  const [studentConsent, setStudentConsent] = useState(false);
-  const [showPrivacy, setShowPrivacy] = useState(false);
 
   const [claimState, setClaimState] = useState('verifying'); // 'verifying' | 'ready' | 'blocked'
   const [ticketId, setTicketId] = useState('');
@@ -136,10 +132,6 @@ export default function StudentCheckIn({ onGoHome }) {
     return () => clearInterval(timer);
   }, [claimState, ticketExpiresAt, receipt]);
 
-  function getBrowserCoords() {
-    return getBestGeoPosition({ desiredAccuracyMeters: 40 });
-  }
-
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
@@ -147,18 +139,11 @@ export default function StudentCheckIn({ onGoHome }) {
 
     try {
       const deviceId = getOrCreateDeviceId();
-      let coords = null;
-      if (sessionInfo?.geoLockRequired) {
-        coords = await getBrowserCoords();
-      }
-
       const data = await api.studentCheckIn({
         ticketId,
         studentId: studentId.trim(),
         studentName: studentName.trim(),
         deviceId,
-        coords,
-        consentAccepted: studentConsent,
       });
 
       if (rememberProfile) {
@@ -446,7 +431,7 @@ export default function StudentCheckIn({ onGoHome }) {
                 />
               </div>
 
-              <label htmlFor="student-remember" className="auth-consent-row" style={{ marginBottom: 8 }}>
+              <label htmlFor="student-remember" className="auth-consent-row">
                 <input
                   id="student-remember"
                   type="checkbox"
@@ -456,34 +441,12 @@ export default function StudentCheckIn({ onGoHome }) {
                 <span>Remember my Student ID and name on this device (skip on shared phones).</span>
               </label>
 
-              <label htmlFor="student-consent" className="auth-consent-row">
-                <input
-                  id="student-consent"
-                  type="checkbox"
-                  checked={studentConsent}
-                  onChange={(e) => setStudentConsent(e.target.checked)}
-                  required
-                />
-                <span>
-                  I consent to recording my Student ID, name, and check-in time for this class under the{' '}
-                  <button
-                    type="button"
-                    className="text-link-btn"
-                    style={{ fontSize: 'inherit', fontWeight: 600, verticalAlign: 'baseline' }}
-                    onClick={() => setShowPrivacy(true)}
-                  >
-                    Privacy Policy
-                  </button>
-                  .
-                </span>
-              </label>
-
               <motion.button
                 type="submit"
                 className="btn btn-primary btn-full btn-lg"
                 style={{ marginTop: 10 }}
-                disabled={submitting || !studentConsent}
-                whileTap={prefersReduced || submitting || !studentConsent ? undefined : { scale: 0.98 }}
+                disabled={submitting}
+                whileTap={prefersReduced || submitting ? undefined : { scale: 0.98 }}
                 transition={SPRING_MICRO}
               >
                 {submitting ? 'Recording attendance...' : 'Confirm my attendance'}
@@ -511,8 +474,6 @@ export default function StudentCheckIn({ onGoHome }) {
           )}
         </AnimatePresence>
       </motion.div>
-
-      <PrivacyPolicyModal open={showPrivacy} onClose={() => setShowPrivacy(false)} />
     </div>
   );
 }

@@ -20,7 +20,7 @@ const STEPS = [
   {
     icon: ShieldCheck,
     title: '3. Prevent proxy check-ins automatically',
-    desc: 'One-device-per-session locking and optional classroom GPS radius ensure only students physically present can check in.',
+    desc: 'One-device-per-session locking and rotating single-use tickets help stop students from signing in for absent classmates.',
   },
   {
     icon: Download,
