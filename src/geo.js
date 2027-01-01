@@ -118,24 +118,71 @@ export function getBestGeoPosition({
   });
 }
 
+function isValidLatLng(lat, lng) {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
 /**
- * Parses coordinates pasted from Google Maps (e.g. "5.6508, -0.1869" or "5.6508 -0.1869").
+ * Returns true if the text is a shortened Google Maps link (e.g. maps.app.goo.gl)
+ * that cannot be expanded client-side due to browser CORS restrictions.
+ */
+export function isShortMapsUrl(raw) {
+  return /^https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\b/i.test(String(raw || '').trim());
+}
+
+/**
+ * Builds a Google Maps link centered on the given coordinates.
+ */
+export function buildGoogleMapsUrl(lat, lng) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`;
+}
+
+/**
+ * Parses coordinates or full map links pasted from Google Maps or OpenStreetMap:
+ * - Raw pairs: "5.6508, -0.1869" or "5.6508 -0.1869"
+ * - Google Maps place pins: "...!3d5.6508!4d-0.1869..."
+ * - Query URLs: "?q=5.6508,-0.1869", "&query=...", "?ll=...", "?center=...", "?destination=..."
+ * - Google Maps path URLs: "/place/5.6508,-0.1869", "/search/5.6508,+-0.1869"
+ * - Google Maps viewport URLs: ".../@5.6508,-0.1869,18z"
+ * - OpenStreetMap URLs: "...#map=18/5.6508/-0.1869"
  */
 export function parseLatLngText(raw) {
-  const clean = String(raw || '').trim();
-  const match = clean.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
-  if (!match) return null;
-  const lat = Number(match[1]);
-  const lng = Number(match[2]);
-  if (
-    !Number.isFinite(lat) ||
-    !Number.isFinite(lng) ||
-    lat < -90 ||
-    lat > 90 ||
-    lng < -180 ||
-    lng > 180
-  ) {
-    return null;
+  let clean = String(raw || '').trim();
+  if (!clean) return null;
+
+  if (clean.includes('%')) {
+    try {
+      clean = decodeURIComponent(clean);
+    } catch {
+      // Keep original text if percent-encoding is malformed
+    }
   }
-  return { lat, lng };
+
+  const patterns = [
+    /^\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/,
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+    /[?&](?:q|query|ll|center|destination|saddr|daddr)=\s*(-?\d+(?:\.\d+)?)\s*[,+\s]+\s*(-?\d+(?:\.\d+)?)/i,
+    /\/(?:place|search)\/(-?\d+(?:\.\d+)?)\s*[,+\s]+\s*(-?\d+(?:\.\d+)?)/i,
+    /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+    /#map=\d+(?:\.\d+)?\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)/i,
+  ];
+
+  for (const re of patterns) {
+    const match = clean.match(re);
+    if (!match) continue;
+    const lat = Number(match[1]);
+    const lng = Number(match[2]);
+    if (isValidLatLng(lat, lng)) {
+      return { lat, lng };
+    }
+  }
+
+  return null;
 }

@@ -137,7 +137,7 @@ export default function StudentCheckIn({ onGoHome }) {
   }, [claimState, ticketExpiresAt, receipt]);
 
   function getBrowserCoords() {
-    return getBestGeoPosition({ desiredAccuracyMeters: 40, maxWaitMs: 4000, timeoutMs: 12000 });
+    return getBestGeoPosition({ desiredAccuracyMeters: 40 });
   }
 
   async function handleSubmit(e) {

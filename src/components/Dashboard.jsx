@@ -19,9 +19,15 @@ import {
   ArrowRight,
   Loader2,
   Lock,
+  ExternalLink,
 } from 'lucide-react';
 import { api } from '../api';
-import { getBestGeoPosition, parseLatLngText } from '../geo';
+import {
+  buildGoogleMapsUrl,
+  getBestGeoPosition,
+  isShortMapsUrl,
+  parseLatLngText,
+} from '../geo';
 import { exportSessionPdf } from '../pdfExport';
 import {
   AnimatedNumber,
@@ -86,6 +92,7 @@ export default function Dashboard({
   const [geoStatus, setGeoStatus] = useState('');
   const [geoWarning, setGeoWarning] = useState('');
   const [geoLoading, setGeoLoading] = useState(false);
+  const [coarseGeoCandidate, setCoarseGeoCandidate] = useState(null);
   const [showManualCoords, setShowManualCoords] = useState(false);
   const [manualCoordsInput, setManualCoordsInput] = useState('');
 
@@ -315,6 +322,7 @@ export default function Dashboard({
     setGeoStatus('');
     setGeoWarning('');
     setGeoLoading(false);
+    setCoarseGeoCandidate(null);
     setShowManualCoords(false);
     setManualCoordsInput('');
     setSessionConfig({
@@ -333,12 +341,13 @@ export default function Dashboard({
     if (geoLoading) return;
     setGeoLoading(true);
     setGeoWarning('');
+    setCoarseGeoCandidate(null);
     setGeoStatus('Reading high-accuracy GPS...');
     try {
-      const pos = await getBestGeoPosition({ desiredAccuracyMeters: 35, maxWaitMs: 4500 });
+      const pos = await getBestGeoPosition({ desiredAccuracyMeters: 35 });
       const acc = pos.accuracy;
-      // Laptops/desktops without a GPS chip fall back to coarse IP location (often 2–10km off!).
-      // Refuse to silently lock onto a coarse IP reading that would block students sitting in class.
+      // Laptops/desktops without a GPS chip fall back to coarse Wi-Fi/IP location (often ±500m to km off).
+      // Refuse to silently lock onto a coarse reading that could block students sitting in class.
       if (acc !== null && acc > 250) {
         setSessionConfig((prev) => ({
           ...prev,
@@ -346,41 +355,78 @@ export default function Dashboard({
           geoCoords: null,
         }));
         setGeoStatus('');
+        setCoarseGeoCandidate({ lat: pos.lat, lng: pos.lng, accuracy: acc });
         setGeoWarning(
-          `Your device returned a coarse network location (±${acc.toLocaleString()}m) instead of real GPS, which will block students in the room. Paste exact Google Maps coordinates below, start from a phone, or leave GPS off.`
+          acc <= 600
+            ? `This device returned a coarse network location (±${acc.toLocaleString()}m) instead of real GPS. Check where it landed on Google Maps, paste the exact coordinates or link below, or opt in to use it with a 500m radius.`
+            : `This device returned a very coarse network location (±${acc.toLocaleString()}m) instead of real GPS, which will block students in the room. Paste exact Google Maps coordinates or a link below, start from a phone, or leave GPS off.`
         );
         setShowManualCoords(true);
         return;
       }
 
+      const needsWideIndoorRadius = acc !== null && acc > 80;
       setSessionConfig((prev) => ({
         ...prev,
         useGeoLock: true,
         geoCoords: { lat: pos.lat, lng: pos.lng },
+        geoRadiusMeters: needsWideIndoorRadius
+          ? Math.max(prev.geoRadiusMeters, 250)
+          : prev.geoRadiusMeters,
       }));
+      setCoarseGeoCandidate(null);
       setGeoStatus(
         `GPS locked (${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}${acc !== null ? ` · ±${acc}m` : ''})`
       );
-      if (acc !== null && acc > 80) {
+      if (needsWideIndoorRadius) {
         setGeoWarning(
-          `Indoor GPS accuracy is ±${acc}m. Consider setting the radius to 250m so students in the room aren't blocked.`
+          `Indoor GPS accuracy is ±${acc}m — radius set to 250m so students in the room aren't blocked.`
         );
       }
     } catch (err) {
       setGeoStatus('');
+      setCoarseGeoCandidate(null);
       setGeoWarning(err.message || 'Could not read device location.');
     } finally {
       setGeoLoading(false);
     }
   }
 
+  function useCoarseGeoCandidate() {
+    if (!coarseGeoCandidate) return;
+    const { lat, lng, accuracy } = coarseGeoCandidate;
+    setSessionConfig((prev) => ({
+      ...prev,
+      useGeoLock: true,
+      geoCoords: { lat, lng },
+      geoRadiusMeters: 500,
+    }));
+    setCoarseGeoCandidate(null);
+    setShowManualCoords(false);
+    setGeoStatus(
+      `Network pin locked (${lat.toFixed(5)}, ${lng.toFixed(5)} · ±${accuracy.toLocaleString()}m)`
+    );
+    setGeoWarning(
+      'Using coarse network pin with a 500m radius. Turn GPS off anytime from the live QR screen if students in the room are blocked.'
+    );
+  }
+
   function applyManualClassroomCoords() {
+    if (isShortMapsUrl(manualCoordsInput)) {
+      setGeoWarning(
+        'Short Google Maps links (goo.gl) cannot be read directly. Open the link and copy the full URL or coordinates (e.g. 5.6508, -0.1869).'
+      );
+      return;
+    }
     const parsed = parseLatLngText(manualCoordsInput);
     if (!parsed) {
-      setGeoWarning('Enter valid coordinates like 5.6508, -0.1869 (right-click your room in Google Maps to copy).');
+      setGeoWarning(
+        'Paste valid coordinates (e.g. 5.6508, -0.1869) or a full Google Maps URL for your classroom.'
+      );
       return;
     }
     setGeoWarning('');
+    setCoarseGeoCandidate(null);
     setSessionConfig((prev) => ({
       ...prev,
       useGeoLock: true,
@@ -1440,6 +1486,7 @@ export default function Dashboard({
                               className="btn btn-ghost btn-sm"
                               onClick={() => {
                                 setSessionConfig((prev) => ({ ...prev, useGeoLock: false, geoCoords: null }));
+                                setCoarseGeoCandidate(null);
                                 setGeoStatus('');
                                 setGeoWarning('');
                               }}
@@ -1484,13 +1531,72 @@ export default function Dashboard({
                     </div>
                   </PresenceCollapse>
                   <PresenceCollapse show={Boolean(hasSemesterAccess && geoStatus)}>
-                    <div className="tnum" style={{ fontSize: '0.78rem', color: 'var(--ok)', fontWeight: 600, marginTop: 6 }}>
-                      {geoStatus}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                        marginTop: 6,
+                      }}
+                    >
+                      <span className="tnum" style={{ fontSize: '0.78rem', color: 'var(--ok)', fontWeight: 600 }}>
+                        {geoStatus}
+                      </span>
+                      {sessionConfig.geoCoords && (
+                        <a
+                          href={buildGoogleMapsUrl(
+                            sessionConfig.geoCoords.lat,
+                            sessionConfig.geoCoords.lng
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-link-btn"
+                          style={{ fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          Verify on Maps <ExternalLink size={12} strokeWidth={1.75} />
+                        </a>
+                      )}
                     </div>
                   </PresenceCollapse>
                   <PresenceCollapse show={Boolean(hasSemesterAccess && geoWarning)}>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--warn)', marginTop: 6, lineHeight: 1.45 }}>
-                      {geoWarning}
+                    <div
+                      style={{
+                        fontSize: '0.78rem',
+                        color: 'var(--warn)',
+                        background: 'var(--warn-soft)',
+                        border: '1px solid color-mix(in srgb, var(--warn) 25%, transparent)',
+                        borderRadius: 8,
+                        padding: '8px 10px',
+                        marginTop: 8,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      <div>{geoWarning}</div>
+                      {coarseGeoCandidate && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                          <a
+                            href={buildGoogleMapsUrl(coarseGeoCandidate.lat, coarseGeoCandidate.lng)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-secondary btn-sm"
+                            style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+                          >
+                            <ExternalLink size={13} strokeWidth={1.75} /> Check on Maps
+                          </a>
+                          {coarseGeoCandidate.accuracy <= 600 && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+                              onClick={useCoarseGeoCandidate}
+                            >
+                              Use anyway (500m)
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </PresenceCollapse>
                   {hasSemesterAccess && (
@@ -1502,7 +1608,7 @@ export default function Dashboard({
                           style={{ fontSize: '0.76rem' }}
                           onClick={() => setShowManualCoords(true)}
                         >
-                          On a laptop? Paste exact Google Maps coordinates instead
+                          On a laptop? Paste Google Maps coordinates or link
                         </button>
                       ) : (
                         <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
@@ -1510,9 +1616,15 @@ export default function Dashboard({
                             type="text"
                             className="input mono"
                             style={{ padding: '6px 10px', fontSize: '0.8rem' }}
-                            placeholder="e.g. 5.6508, -0.1869"
+                            placeholder="Coordinates or Google Maps link"
                             value={manualCoordsInput}
                             onChange={(e) => setManualCoordsInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                applyManualClassroomCoords();
+                              }
+                            }}
                           />
                           <button
                             type="button"
