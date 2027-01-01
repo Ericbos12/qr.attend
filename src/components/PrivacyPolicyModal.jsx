@@ -10,7 +10,7 @@ import BrandLogo from './BrandLogo';
 function PrivacyPolicyBody() {
   return (
     <div className="privacy-content">
-      <p className="privacy-updated">Effective: December 2026 · Service Operator: Ricloop (AttendLoop)</p>
+      <p className="privacy-updated">Effective: January 2027 · Service Operator: Ricloop (AttendLoop)</p>
 
       <p>
         AttendLoop (a product of Ricloop) is a classroom attendance register operated to help instructors verify live in-class

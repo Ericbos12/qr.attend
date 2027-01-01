@@ -26,6 +26,8 @@ import {
   Lock,
   Mail,
   MonitorDown,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { api } from '../api';
 import { evaluatePassword } from '../passwordPolicy';
@@ -77,6 +79,13 @@ export default function AppShell({
   const { toast } = useFeedback();
   const prefersReduced = useReducedMotion();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('attendloop_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [accountOpen, setAccountOpen] = useState(false);
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
@@ -368,16 +377,45 @@ export default function AppShell({
       ? '#d97706'
       : '#dc2626';
 
-  const renderSidebarContent = (scope) => (
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('attendloop_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const renderSidebarContent = (scope) => {
+    const isCollapsed = scope === 'desktop' && sidebarCollapsed;
+    return (
     <div className="sidebar-inner">
       <div>
-        <button
-          type="button"
-          className="sidebar-brand"
-          onClick={() => onNavigate(subscriptionLocked ? '/billing' : '/')}
-        >
-          <BrandLogo size={30} animated={scope === 'desktop'} />
-        </button>
+        <div className={`sidebar-brand-row ${isCollapsed ? 'is-collapsed' : ''}`}>
+          <button
+            type="button"
+            className="sidebar-brand"
+            onClick={() => onNavigate(subscriptionLocked ? '/billing' : '/')}
+            title="AttendLoop Home"
+          >
+            <BrandLogo size={30} showText={!isCollapsed} animated={scope === 'desktop'} />
+          </button>
+          {scope === 'desktop' && (
+            <button
+              type="button"
+              className="sidebar-collapse-btn"
+              onClick={toggleSidebarCollapsed}
+              title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!isCollapsed}
+            >
+              {isCollapsed ? <PanelLeftOpen size={16} strokeWidth={1.75} /> : <PanelLeftClose size={16} strokeWidth={1.75} />}
+            </button>
+          )}
+        </div>
 
         <nav className="sidebar-nav" aria-label="Primary navigation">
           {NAV_ITEMS.map((item) => {
@@ -390,7 +428,13 @@ export default function AppShell({
                 type="button"
                 className={`sidebar-link motion-sidebar-link ${active ? 'active' : ''} ${isItemLocked ? 'is-locked' : ''}`}
                 onClick={() => onNavigate(isItemLocked ? '/billing' : item.path)}
-                title={isItemLocked ? 'Subscribe to unlock dashboard' : undefined}
+                title={
+                  isItemLocked
+                    ? 'Subscribe to unlock dashboard'
+                    : isCollapsed
+                    ? item.label
+                    : undefined
+                }
                 whileTap={prefersReduced ? undefined : { scale: 0.985 }}
                 transition={SPRING_MICRO}
               >
@@ -424,6 +468,7 @@ export default function AppShell({
               type="button"
               className={`sidebar-link motion-sidebar-link sidebar-owner-link ${path === '/admin' ? 'active' : ''}`}
               onClick={() => onNavigate('/admin')}
+              title={isCollapsed ? 'Active users' : undefined}
               whileTap={prefersReduced ? undefined : { scale: 0.985 }}
               transition={SPRING_MICRO}
             >
@@ -452,6 +497,13 @@ export default function AppShell({
             transition={SPRING_MICRO}
             onClick={handleDesktopInstallClick}
             disabled={pwa.installing}
+            title={
+              isCollapsed
+                ? pwa.platform.isIOS || pwa.platform.isAndroid
+                  ? 'Install App'
+                  : 'Add to Desktop'
+                : undefined
+            }
           >
             <MonitorDown size={15} strokeWidth={1.8} />
             <span>
@@ -473,6 +525,7 @@ export default function AppShell({
             setReportError('');
             setShowReportModal(true);
           }}
+          title={isCollapsed ? 'Report a problem' : undefined}
         >
           <LifeBuoy size={15} strokeWidth={1.75} />
           <span>Report a problem</span>
@@ -513,7 +566,8 @@ export default function AppShell({
         </a>
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <div className="workspace-shell">
@@ -522,7 +576,9 @@ export default function AppShell({
       </a>
 
       {/* Desktop Sidebar */}
-      <aside className="workspace-sidebar no-print">{renderSidebarContent('desktop')}</aside>
+      <aside className={`workspace-sidebar no-print ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
+        {renderSidebarContent('desktop')}
+      </aside>
 
       {/* Mobile Drawer Sidebar */}
       <AnimatePresence>

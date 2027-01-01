@@ -10,7 +10,7 @@ import BrandLogo from './BrandLogo';
 function TermsBody() {
   return (
     <div className="privacy-content">
-      <p className="privacy-updated">Effective: December 2026 · Service Operator: Ricloop (AttendLoop)</p>
+      <p className="privacy-updated">Effective: January 2027 · Service Operator: Ricloop (AttendLoop)</p>
 
       <p>
         These Terms and Conditions govern your access to and use of the AttendLoop Classroom Attendance

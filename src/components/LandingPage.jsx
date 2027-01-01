@@ -1075,7 +1075,7 @@ export default function LandingPage({ onNavigate }) {
               className="lp-footer-ricloop"
             >
               <img src="/ricloop-logo.png" alt="Ricloop" width={16} height={16} />
-              <span>Ricloop · 2026</span>
+              <span>Ricloop · 2027</span>
             </a>
           </div>
         </div>

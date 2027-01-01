@@ -449,7 +449,7 @@ export default function SessionDetail({ sessionId, teacher = null, onBack, onOpe
             <label className="form-label">Student ID *</label>
             <input
               className="input mono"
-              placeholder="STU-2026-041"
+              placeholder="STU-2027-041"
               value={addForm.studentId}
               onChange={(e) => setAddForm({ ...addForm, studentId: e.target.value })}
               required

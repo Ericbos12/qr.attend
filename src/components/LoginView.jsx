@@ -109,7 +109,7 @@ const COPY = {
     requestNewCode: 'Request new code',
     back: 'Back',
     change: 'Change',
-    copyright: 'AttendLoop by Ricloop · 2026. All rights reserved.',
+    copyright: 'AttendLoop by Ricloop · 2027. All rights reserved.',
   },
   fr: {
     aboutEyebrow: 'À propos d’AttendLoop',
@@ -195,7 +195,7 @@ const COPY = {
     requestNewCode: 'Nouveau code',
     back: 'Retour',
     change: 'Changer',
-    copyright: 'AttendLoop par Ricloop · 2026. Tous droits réservés.',
+    copyright: 'AttendLoop par Ricloop · 2027. Tous droits réservés.',
   },
   es: {
     aboutEyebrow: 'Acerca de AttendLoop',
@@ -281,7 +281,7 @@ const COPY = {
     requestNewCode: 'Solicitar nuevo código',
     back: 'Atrás',
     change: 'Cambiar',
-    copyright: 'AttendLoop de Ricloop · 2026. Todos los derechos reservados.',
+    copyright: 'AttendLoop de Ricloop · 2027. Todos los derechos reservados.',
   },
 };
 

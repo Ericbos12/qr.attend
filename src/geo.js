@@ -6,8 +6,8 @@
  */
 export function getBestGeoPosition({
   desiredAccuracyMeters = 35,
-  maxWaitMs = 4500,
-  timeoutMs = 12000,
+  maxWaitMs = 7000,
+  timeoutMs = 15000,
 } = {}) {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -79,6 +79,26 @@ export function getBestGeoPosition({
       (err) => {
         if (best) {
           finish(true, best);
+          return;
+        }
+        // On some browsers/indoors, high-accuracy watchPosition immediately fails with code 2.
+        // Fall back to a standard getCurrentPosition lookup before giving up.
+        if (err?.code === 2 && typeof navigator.geolocation.getCurrentPosition === 'function') {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => finish(true, toReading(pos)),
+            (fallbackErr) => {
+              const msg =
+                fallbackErr?.code === 1
+                  ? 'Location permission was denied. Please allow location access in your browser settings and retry.'
+                  : 'Your device could not determine its GPS position. Move near a window or turn on Precise Location.';
+              finish(false, new Error(msg));
+            },
+            {
+              enableHighAccuracy: false,
+              maximumAge: 15000,
+              timeout: 8000,
+            }
+          );
           return;
         }
         const msg =

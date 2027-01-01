@@ -2403,14 +2403,14 @@ app.post(
       const distance = haversineDistanceMeters(session.geoLock.lat, session.geoLock.lng, lat, lng);
       const rawAccuracy = Number(coords?.accuracy);
       const accuracyAllowance =
-        Number.isFinite(rawAccuracy) && rawAccuracy > 0 && rawAccuracy <= 200
-          ? Math.min(75, Math.round(rawAccuracy * 0.4))
+        Number.isFinite(rawAccuracy) && rawAccuracy > 0 && rawAccuracy <= 350
+          ? Math.min(120, Math.round(rawAccuracy * 0.5))
           : 0;
       const effectiveLimit = session.geoLock.radiusMeters + accuracyAllowance;
       if (distance > effectiveLimit) {
-        // Cap failed geo probes per ticket (max 2) and never disclose exact meter distance
+        // Cap failed geo probes per ticket (max 4) and never disclose exact meter distance
         // so remote callers cannot trilaterate the classroom coordinates.
-        const geoFail = await store.recordClaimTicketGeoFailure(ticketId, 2);
+        const geoFail = await store.recordClaimTicketGeoFailure(ticketId, 4);
         return res.status(403).json({
           error: geoFail.burned
             ? 'Location check failed: your device appears to be outside the classroom area. Move closer or ask your instructor to verify the room GPS pin, then scan the live QR code again.'

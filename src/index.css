@@ -622,6 +622,11 @@ i {
   top: 0;
   height: 100vh;
   border-right: 1px solid var(--border);
+  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.workspace-sidebar.is-collapsed {
+  width: 72px;
 }
 
 .sidebar-inner {
@@ -632,11 +637,30 @@ i {
   padding: 20px 14px 16px;
 }
 
+.workspace-sidebar.is-collapsed .sidebar-inner {
+  padding: 18px 10px 16px;
+}
+
+.sidebar-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 20px;
+}
+
+.sidebar-brand-row.is-collapsed {
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 0 18px;
+}
+
 .sidebar-brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 2px 10px 22px;
+  padding: 2px 8px;
   background: none;
   border: none;
   color: var(--ink);
@@ -645,6 +669,65 @@ i {
   font-weight: 700;
   letter-spacing: -0.025em;
   cursor: pointer;
+}
+
+.workspace-sidebar.is-collapsed .sidebar-brand {
+  padding: 2px;
+  justify-content: center;
+}
+
+.sidebar-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.sidebar-collapse-btn:hover {
+  background: var(--surface-subtle);
+  border-color: var(--border);
+  color: var(--ink);
+}
+
+.workspace-sidebar.is-collapsed .sidebar-link {
+  justify-content: center;
+  padding: 10px;
+}
+
+.workspace-sidebar.is-collapsed .sidebar-link span.sidebar-link-content,
+.workspace-sidebar.is-collapsed .sidebar-lock-icon,
+.workspace-sidebar.is-collapsed .sidebar-live-dot,
+.workspace-sidebar.is-collapsed .sidebar-billing-pill,
+.workspace-sidebar.is-collapsed .sidebar-owner-tag,
+.workspace-sidebar.is-collapsed .sidebar-install-btn span,
+.workspace-sidebar.is-collapsed .sidebar-support-btn span,
+.workspace-sidebar.is-collapsed .sidebar-account-info,
+.workspace-sidebar.is-collapsed .sidebar-footer a span {
+  display: none;
+}
+
+.workspace-sidebar.is-collapsed .sidebar-install-btn,
+.workspace-sidebar.is-collapsed .sidebar-support-btn {
+  justify-content: center;
+  padding: 9px;
+}
+
+.workspace-sidebar.is-collapsed .sidebar-account-row {
+  justify-content: center;
+  padding: 6px;
+}
+
+.workspace-sidebar.is-collapsed .sidebar-footer a {
+  display: flex !important;
+  justify-content: center;
 }
 
 .sidebar-section-label {
