@@ -214,7 +214,7 @@ export default function ReportsView({ classes = [], teacher = null, onNavigate }
             <option value="">All Courses</option>
             {classes.map((cls) => (
               <option key={cls.id} value={cls.id}>
-                {cls.code} — {cls.name}
+                {cls.code} - {cls.name}
               </option>
             ))}
           </select>

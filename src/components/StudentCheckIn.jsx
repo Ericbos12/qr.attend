@@ -246,7 +246,7 @@ export default function StudentCheckIn({ onGoHome }) {
                 <StaggerItem className="receipt-row">
                   <span style={{ color: 'var(--ink-muted)' }}>Course</span>
                   <span style={{ fontWeight: 600, textAlign: 'right' }}>
-                    <span className="mono">{receipt.classInfo?.code}</span> — {receipt.classInfo?.name}
+                    <span className="mono">{receipt.classInfo?.code}</span> - {receipt.classInfo?.name}
                   </span>
                 </StaggerItem>
                 {receipt.record?.studentName && (

@@ -425,7 +425,7 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
             {qrDataUrl ? (
               <img
                 src={qrDataUrl}
-                alt={`Live attendance QR code for ${session.classCode} — ${session.title}`}
+                alt={`Live attendance QR code for ${session.classCode} - ${session.title}`}
               />
             ) : (
               <div
@@ -506,7 +506,7 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
           </motion.div>
 
           <p style={{ marginTop: 14, fontSize: '0.8rem', color: '#93b4d8', maxWidth: 460 }}>
-            Live QR scan only — screenshots and forwarded links expire automatically and cannot be reused.
+            Live QR scan only - screenshots and forwarded links expire automatically and cannot be reused.
           </p>
           {isLocalHost && lanOrigin && (
             <p className="mono" style={{ marginTop: 6, fontSize: '0.74rem', color: '#bfdbfe', opacity: 0.85 }}>
@@ -525,7 +525,7 @@ export default function ProjectorView({ sessionId, teacher = null, onBack, onOpe
                 className="btn btn-sm proj-btn"
                 style={{ padding: '3px 7px', fontSize: '0.72rem', minHeight: 24 }}
                 onClick={() => setMaskIds((v) => !v)}
-                title={maskIds ? 'Student IDs are masked on projector for privacy — click to reveal' : 'Mask Student IDs on projector for privacy'}
+                title={maskIds ? 'Student IDs are masked on projector for privacy - click to reveal' : 'Mask Student IDs on projector for privacy'}
                 aria-label={maskIds ? 'Reveal full Student IDs' : 'Mask Student IDs'}
               >
                 {maskIds ? <EyeOff size={12} /> : <Eye size={12} />}

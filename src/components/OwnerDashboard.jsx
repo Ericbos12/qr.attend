@@ -471,7 +471,7 @@ export default function OwnerDashboard({ teacher }) {
                   <tr key={s.id}>
                     <td>
                       <div style={{ fontWeight: 600, color: 'var(--ink)' }}>
-                        <span className="mono">{s.classCode}</span> — {s.title}
+                        <span className="mono">{s.classCode}</span> - {s.title}
                       </div>
                       {s.room && (
                         <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>

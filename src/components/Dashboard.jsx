@@ -280,7 +280,7 @@ export default function Dashboard({
   async function handleDeleteClass(cls) {
     const ok = await confirm({
       title: 'Delete Course',
-      message: `Delete "${cls.code} — ${cls.name}" and all recorded attendance sessions for this course?`,
+      message: `Delete "${cls.code} - ${cls.name}" and all recorded attendance sessions for this course?`,
       confirmLabel: 'Delete Course',
       danger: true,
     });
@@ -303,7 +303,7 @@ export default function Dashboard({
     });
     setStartTargetClass(cls);
     setSessionConfig({
-      title: `${cls.code} — ${today}`,
+      title: `${cls.code} - ${today}`,
       room: cls.room || '',
       rotateIntervalSec: 8,
       lateAfterMinutes: '',
@@ -515,7 +515,7 @@ export default function Dashboard({
                     >
                       {classes.map((cls) => (
                         <option key={cls.id} value={cls.id}>
-                          {cls.code} — {cls.name}
+                          {cls.code} - {cls.name}
                         </option>
                       ))}
                     </select>
@@ -1022,7 +1022,7 @@ export default function Dashboard({
                         <td>
                           <div style={{ fontWeight: 600 }}>{sess.title}</div>
                           <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
-                            <span className="mono">{sess.classCode}</span> — {sess.className}
+                            <span className="mono">{sess.classCode}</span> - {sess.className}
                             {sess.room ? ` · ${sess.room}` : ''}
                           </div>
                         </td>
@@ -1227,7 +1227,7 @@ export default function Dashboard({
                   >
                     {classes.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.code} — {c.name}
+                        {c.code} - {c.name}
                       </option>
                     ))}
                   </select>

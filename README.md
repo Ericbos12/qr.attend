@@ -1,6 +1,6 @@
-# AttendLoop (by Ricloop) — Classroom Attendance Register
+# AttendLoop (by Ricloop) - Classroom Attendance Register
 
-A real-time QR code classroom attendance web application by **Ricloop** (`ricloop.site`). Instructors create an administrator account, manage saved course codes, and project a live rotating QR code during class. Students scan from their phone browser and enter their **Student ID** and **Full Name** — no pre-loaded student roster or app installation required.
+A real-time QR code classroom attendance web application by **Ricloop** (`ricloop.site`). Instructors create an administrator account, manage saved course codes, and project a live rotating QR code during class. Students scan from their phone browser and enter their **Student ID** and **Full Name** - no pre-loaded student roster or app installation required.
 
 ## Core Features
 - **Teacher Administrator Accounts**: Register/sign in, change password in-app, and reset forgotten passwords via 15-minute single-use reset codes.
@@ -17,11 +17,11 @@ A real-time QR code classroom attendance web application by **Ricloop** (`ricloo
 
 ### Environment Variables
 See `.env.example`:
-- `PORT` — HTTP port (set automatically by cloud hosts; defaults to `3001`).
-- `ATTENDLOOP_SECRET` (or legacy `ATTENDQR_SECRET`) — **Required**: cryptographically random string of at least 32 bytes.
-- `DATABASE_URL` — PostgreSQL connection string (Neon, Supabase, Railway).
-- `SQLITE_PATH` — Optional SQLite file path if deploying with a persistent volume instead of PostgreSQL.
-- `DATABASE_SSL` — Optional; defaults to SSL enabled for remote PostgreSQL (`false` disables SSL).
+- `PORT` - HTTP port (set automatically by cloud hosts; defaults to `3001`).
+- `ATTENDLOOP_SECRET` (or legacy `ATTENDQR_SECRET`) - **Required**: cryptographically random string of at least 32 bytes.
+- `DATABASE_URL` - PostgreSQL connection string (Neon, Supabase, Railway).
+- `SQLITE_PATH` - Optional SQLite file path if deploying with a persistent volume instead of PostgreSQL.
+- `DATABASE_SSL` - Optional; defaults to SSL enabled for remote PostgreSQL (`false` disables SSL).
 
 ### Build & Start Commands (GitHub Auto-Deploy on Vercel + Neon)
 - **Hosting Config**: `vercel.json` + `api/index.js` (serves Vite static bundle from `dist/` and routes `/api/*` to the Express serverless function)
@@ -31,8 +31,8 @@ See `.env.example`:
 - **Local Development**: `npm run dev:server` + `npm run dev:client` (Node.js `>= 22.5.0`)
 
 ## Project Structure
-- `src/` — React + Vite frontend (AttendLoop dashboard, projector, student check-in)
-- `server/` — Express API, authentication, database abstraction, and email/billing helpers
-- `api/` — Vercel serverless entry point wrapping the Express app
-- `public/` — Static assets, PWA icons, manifest, `robots.txt`, and `sitemap.xml`
-- `ricloop-site/` — Standalone marketing site for `ricloop.site`
+- `src/` - React + Vite frontend (AttendLoop dashboard, projector, student check-in)
+- `server/` - Express API, authentication, database abstraction, and email/billing helpers
+- `api/` - Vercel serverless entry point wrapping the Express app
+- `public/` - Static assets, PWA icons, manifest, `robots.txt`, and `sitemap.xml`
+- `ricloop-site/` - Standalone marketing site for `ricloop.site`
